@@ -30,6 +30,7 @@ type ThemeCardPreview = {
 export type ThemeCardDefinition = {
   id: string;
   label: string;
+  description?: string;
   previews: ReadonlyArray<ThemeCardPreview>;
 };
 export type ThemeMode = ThemeAppearance | "system";
@@ -77,6 +78,7 @@ export function getThemeCardDefinition(theme: ThemeDefinition): ThemeCardDefinit
   return {
     id: theme.id,
     label: theme.label,
+    ...(theme.description === undefined ? {} : { description: theme.description }),
     previews: getThemeModes(theme).map((mode) => {
       const colors = getThemeColorsForMode(theme, mode) ?? theme.colors;
       return {

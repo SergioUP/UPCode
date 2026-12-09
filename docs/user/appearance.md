@@ -5,6 +5,17 @@ appearance or stay in light or dark mode. To use different themes for light and 
 the corresponding preview within each theme. Appearance preferences are saved separately on each
 device or browser.
 
+## Shinobi
+
+Shinobi is the default on web and desktop when the client has no saved theme. Choose it in
+**Settings → Appearance** to use the charcoal palette, vermilion accents, and ink landscape.
+The **Shinobi** section lets you replace the wallpaper or adjust its opacity, darkness, blur,
+and accent intensity. Use **Glass opacity** to adjust panel transparency. Activate **Focus mode**
+for solid panels with no artwork or ambient motion. Ambient fog is off by default and respects
+system motion preferences. Use **Typography** to choose interface, code, and terminal fonts and sizes.
+
+On iOS and Android, select Shinobi in Appearance to use its dark palette.
+
 On web and desktop, use **Change theme** in the command palette to select a theme without leaving chat.
 Press **Cmd+Option+A** on macOS or **Ctrl+Alt+A** on Windows/Linux to open the theme picker directly.
 Use **Change appearance** in the command palette to choose System, Light, or Dark independently of
@@ -35,6 +46,25 @@ The main sidebar, right panel, and terminal drawer open and close immediately by
 **Panel animations** slider above 0 ms to add motion, up to 400 ms, unless reduced motion is enabled
 in your operating system. Moving between threads always snaps to the selected thread's panel state
 without replaying its transitions.
+
+## Appearance Studio
+
+**Obsidian Glass**, **Nexus**, and **Cyberpunk** are available in **Themes**. Web and desktop
+also offer a themed welcome for these themes and Shinobi. Open a new conversation to try it.
+Quick actions fill the composer, so you can edit the prompt before sending it.
+
+In **Animated Backgrounds**, choose a style and scope. **Theme Recommended** follows the active
+theme. **Visual Effects** offers **Professional**, **Balanced**, and **Immersive** profiles.
+Use **Performance** to set a background frame limit or pause it during an active conversation.
+Backgrounds and cursor effects are independent of your theme and respect reduced motion.
+
+## Cursor effects
+
+On web and desktop, open **Settings → Appearance → Cursor Effects**. Move or click the mouse
+in a preview before selecting a style. New styles start with **Professional** settings. Use
+**Balanced** or **Immersive** for stronger effects and **Fine tuning** to adjust the preview.
+Choose **System Default** to turn the effects off. Cursor preferences are saved in the client,
+and the effects pause when the system requests reduced motion.
 
 ## Custom themes
 

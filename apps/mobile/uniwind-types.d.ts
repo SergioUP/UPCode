@@ -3,7 +3,7 @@
 
 declare module 'uniwind' {
     export interface UniwindConfig {
-        themes: readonly ['light', 'dark', 'upcode-chat-light', 'upcode-chat-dark', 'grove-light', 'grove-dark', 'ocean-light', 'ocean-dark', 'ember-light', 'ember-dark', 'iris-light', 'iris-dark']
+        themes: readonly ['light', 'dark', 'shinobi-light', 'shinobi-dark', 'obsidian-glass-light', 'obsidian-glass-dark', 'nexus-light', 'nexus-dark', 'cyberpunk-light', 'cyberpunk-dark', 'upcode-chat-light', 'upcode-chat-dark', 'grove-light', 'grove-dark', 'ocean-light', 'ocean-dark', 'ember-light', 'ember-dark', 'iris-light', 'iris-dark', 'redi-light', 'redi-dark', 'bludi-light', 'bludi-dark', 'one-dark-light', 'one-dark-dark']
     }
 }
 

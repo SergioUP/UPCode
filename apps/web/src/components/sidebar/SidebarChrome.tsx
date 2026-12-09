@@ -2,6 +2,8 @@
   ArrowLeftIcon,
   BrainIcon,
   ChartNoAxesColumnIcon,
+  PlusIcon,
+  RadarIcon,
   SettingsIcon,
   VaultIcon,
 } from "lucide-react";
@@ -163,12 +165,14 @@ function SidebarUtilityItem({
   label,
   onClick,
   color,
+  active = false,
 }: {
   icon: ReactNode;
   label: string;
   onClick: () => void;
   /** Each section owns a hue, so the row reads as a palette instead of grey glyphs. */
   color?: string | undefined;
+  active?: boolean;
 }) {
   return (
     <SidebarMenuItem className="shrink-0">
@@ -177,6 +181,8 @@ function SidebarUtilityItem({
           render={
             <SidebarMenuButton
               aria-label={label}
+              isActive={active}
+              aria-current={active ? "page" : undefined}
               onClick={onClick}
               size="icon"
               style={color === undefined ? undefined : { color }}
@@ -338,7 +344,8 @@ function useUtilityEntries(): ReadonlyArray<SidebarUtilityEntry> {
 export const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const entries = useUtilityEntries();
   const isOnUtilityPage = useLocation({
-    select: (location) => isSidebarUtilityPage(location.pathname),
+    select: (location) =>
+      isSidebarUtilityPage(location.pathname) && location.pathname !== "/intelligence",
   });
   const handleBackClick = useBackToMainApp();
 
@@ -368,12 +375,37 @@ export const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
 });
 
 export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
+  const navigate = useNavigate();
+  const { isMobile, setOpenMobile } = useSidebar();
+  const intelligenceActive = useLocation({
+    select: (location) => location.pathname === "/intelligence",
+  });
+  const openIntelligence = (create: boolean) => {
+    if (isMobile) setOpenMobile(false);
+    void navigate({ to: "/intelligence", search: create ? { newMission: true } : {} });
+  };
   return (
     <SidebarFooter>
       <SidebarThreadUndoNotice />
       <SidebarProviderUpdatePill />
       <SidebarUpdateArchitectureWarning />
-      <SidebarUtilityMenu />
+      <div className="flex flex-col gap-1">
+        <SidebarMenu aria-label="Intelligence" className="flex-row items-center">
+          <SidebarUtilityItem
+            icon={<RadarIcon />}
+            label="Intelligence"
+            color="hsl(190 80% 56%)"
+            active={intelligenceActive}
+            onClick={() => openIntelligence(false)}
+          />
+          <SidebarUtilityItem
+            icon={<PlusIcon />}
+            label="New mission"
+            onClick={() => openIntelligence(true)}
+          />
+        </SidebarMenu>
+        <SidebarUtilityMenu />
+      </div>
     </SidebarFooter>
   );
 });

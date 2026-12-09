@@ -1,0 +1,152 @@
+@font-face {
+  font-family: "Shippori Mincho";
+  src: url("/fonts/shippori-mincho-600.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Zen Kaku Gothic New";
+  src: url("/fonts/zen-kaku-gothic-new-400.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Zen Kaku Gothic New";
+  src: url("/fonts/zen-kaku-gothic-new-700.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
+html[data-theme-id="shinobi"].dark {
+  --shinobi-accent-strength: 100%;
+  --shinobi-panels: var(--glass-opacity);
+  --shinobi-selected-edge: color-mix(
+    in srgb,
+    var(--app-theme-accent) var(--shinobi-accent-strength),
+    var(--border)
+  );
+  --ring: color-mix(in srgb, var(--app-theme-focus) var(--shinobi-accent-strength), #a1a39f);
+  --message-action: color-mix(
+    in srgb,
+    var(--app-theme-message-action) var(--shinobi-accent-strength),
+    #45403b
+  );
+  --message-action-hover: color-mix(
+    in srgb,
+    var(--app-theme-message-action-hover) var(--shinobi-accent-strength),
+    #514b45
+  );
+  --primary: var(--message-action);
+  --glass-saturation: 1;
+  --chat-composer-outline: var(--border);
+  --chat-composer-highlight: var(--shinobi-selected-edge);
+  --radius: 0.5rem;
+}
+
+html[data-theme-id="shinobi"][data-shinobi-focus="on"] {
+  --glass-opacity: 100% !important;
+  --glass-blur: 0px !important;
+}
+
+html[data-theme-id="shinobi"] [data-slot="sidebar-footer"] [data-size="icon"] > svg {
+  filter: saturate(45%);
+}
+
+html[data-theme-id="shinobi"]:not([data-shinobi-typography="off"]) {
+  --font-sans: "Zen Kaku Gothic New", "Noto Sans JP", "Yu Gothic", system-ui, sans-serif;
+
+  :is(h1, h2) {
+    font-family: "Shippori Mincho", "Noto Serif JP", "Yu Mincho", Georgia, serif;
+    font-weight: 600;
+  }
+}
+
+html[data-theme-id="shinobi"]
+  :is([data-thread-item] [aria-current="page"], [data-sidebar="menu-button"][data-active="true"]) {
+  background-image: linear-gradient(90deg, var(--shinobi-selected-edge) 2px, transparent 2px);
+}
+
+/* A single painted backdrop behind the app. No per-panel backdrop filters. */
+html[data-theme-id="shinobi"][data-shinobi-wallpaper="on"]:not([data-shinobi-focus="on"]) {
+  --shinobi-wallpaper-image: url("/themes/shinobi/wallpaper.webp");
+  --shinobi-veil: rgb(11 12 13 / var(--shinobi-wallpaper-darkness, 24%));
+  --card: color-mix(in srgb, var(--app-theme-surface) var(--shinobi-panels), transparent);
+  --toolbar-background: color-mix(
+    in srgb,
+    var(--app-theme-toolbar) var(--shinobi-panels),
+    transparent
+  );
+
+  body {
+    isolation: isolate;
+  }
+
+  body::before {
+    content: "";
+    position: fixed;
+    inset: -16px;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      linear-gradient(90deg, rgb(11 12 13 / 82%) 44%, rgb(11 12 13 / 68%) 64%, transparent 90%),
+      linear-gradient(var(--shinobi-veil), var(--shinobi-veil)),
+      var(--shinobi-wallpaper-image) right center / cover no-repeat;
+    opacity: var(--shinobi-wallpaper-opacity, 76%);
+    filter: var(--shinobi-wallpaper-filter, none);
+  }
+
+  :is(
+    [data-slot="sidebar-inset"],
+    [data-chat-workspace],
+    [data-chat-workspace] > .bg-background,
+    [data-chat-surface],
+    [data-chat-surface] > .bg-background
+  ) {
+    background-color: transparent;
+  }
+
+  :is([data-slot="sidebar-inner"], [data-slot="sidebar"][data-mobile="true"]) {
+    background-color: color-mix(in srgb, var(--sidebar) var(--shinobi-panels), transparent);
+  }
+}
+
+@media (forced-colors: active) {
+  html[data-theme-id="shinobi"] body::before,
+  html[data-theme-id="shinobi"] body::after {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-theme-id="shinobi"][data-shinobi-motion="on"][data-shinobi-wallpaper="on"]:not(
+      [data-shinobi-focus="on"]
+    )
+    body::after {
+    content: "";
+    position: fixed;
+    right: -9vw;
+    bottom: 16vh;
+    z-index: -1;
+    width: min(65vw, 46rem);
+    height: min(15vh, 8rem);
+    pointer-events: none;
+    background: radial-gradient(ellipse, rgb(220 222 215 / 9%), transparent 68%);
+    animation: shinobi-fog-drift 38s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes shinobi-fog-drift {
+  from {
+    opacity: 0.2;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0.8;
+    transform: translateX(-8vw);
+  }
+}

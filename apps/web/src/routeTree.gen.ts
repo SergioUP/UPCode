@@ -37,6 +37,7 @@ import { Route as ChatVaultRouteImport } from './routes/_chat.vault'
 import { Route as ChatPullRequestsRouteImport } from './routes/_chat.pull-requests'
 import { Route as ChatNewRouteImport } from './routes/_chat.new'
 import { Route as ChatIssuesRouteImport } from './routes/_chat.issues'
+import { Route as ChatIntelligenceRouteImport } from './routes/_chat.intelligence'
 import { Route as ChatBrainRouteImport } from './routes/_chat.brain'
 import { Route as ChatAzureReposRouteImport } from './routes/_chat.azure-repos'
 import { Route as ChatAgentsRouteImport } from './routes/_chat.agents'
@@ -183,6 +184,11 @@ const ChatIssuesRoute = ChatIssuesRouteImport.update({
   path: '/issues',
   getParentRoute: () => ChatRoute,
 } as any)
+const ChatIntelligenceRoute = ChatIntelligenceRouteImport.update({
+  id: '/intelligence',
+  path: '/intelligence',
+  getParentRoute: () => ChatRoute,
+} as any)
 const ChatBrainRoute = ChatBrainRouteImport.update({
   id: '/brain',
   path: '/brain',
@@ -221,6 +227,7 @@ export interface FileRoutesByFullPath {
   '/agents': typeof ChatAgentsRoute
   '/azure-repos': typeof ChatAzureReposRoute
   '/brain': typeof ChatBrainRoute
+  '/intelligence': typeof ChatIntelligenceRoute
   '/issues': typeof ChatIssuesRoute
   '/new': typeof ChatNewRoute
   '/pull-requests': typeof ChatPullRequestsRoute
@@ -254,6 +261,7 @@ export interface FileRoutesByTo {
   '/agents': typeof ChatAgentsRoute
   '/azure-repos': typeof ChatAzureReposRoute
   '/brain': typeof ChatBrainRoute
+  '/intelligence': typeof ChatIntelligenceRoute
   '/issues': typeof ChatIssuesRoute
   '/new': typeof ChatNewRoute
   '/pull-requests': typeof ChatPullRequestsRoute
@@ -290,6 +298,7 @@ export interface FileRoutesById {
   '/_chat/agents': typeof ChatAgentsRoute
   '/_chat/azure-repos': typeof ChatAzureReposRoute
   '/_chat/brain': typeof ChatBrainRoute
+  '/_chat/intelligence': typeof ChatIntelligenceRoute
   '/_chat/issues': typeof ChatIssuesRoute
   '/_chat/new': typeof ChatNewRoute
   '/_chat/pull-requests': typeof ChatPullRequestsRoute
@@ -327,6 +336,7 @@ export interface FileRouteTypes {
     | '/agents'
     | '/azure-repos'
     | '/brain'
+    | '/intelligence'
     | '/issues'
     | '/new'
     | '/pull-requests'
@@ -360,6 +370,7 @@ export interface FileRouteTypes {
     | '/agents'
     | '/azure-repos'
     | '/brain'
+    | '/intelligence'
     | '/issues'
     | '/new'
     | '/pull-requests'
@@ -395,6 +406,7 @@ export interface FileRouteTypes {
     | '/_chat/agents'
     | '/_chat/azure-repos'
     | '/_chat/brain'
+    | '/_chat/intelligence'
     | '/_chat/issues'
     | '/_chat/new'
     | '/_chat/pull-requests'
@@ -629,6 +641,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatIssuesRouteImport
       parentRoute: typeof ChatRoute
     }
+    '/_chat/intelligence': {
+      id: '/_chat/intelligence'
+      path: '/intelligence'
+      fullPath: '/intelligence'
+      preLoaderRoute: typeof ChatIntelligenceRouteImport
+      parentRoute: typeof ChatRoute
+    }
     '/_chat/brain': {
       id: '/_chat/brain'
       path: '/brain'
@@ -671,6 +690,7 @@ interface ChatRouteChildren {
   ChatAgentsRoute: typeof ChatAgentsRoute
   ChatAzureReposRoute: typeof ChatAzureReposRoute
   ChatBrainRoute: typeof ChatBrainRoute
+  ChatIntelligenceRoute: typeof ChatIntelligenceRoute
   ChatIssuesRoute: typeof ChatIssuesRoute
   ChatNewRoute: typeof ChatNewRoute
   ChatPullRequestsRoute: typeof ChatPullRequestsRoute
@@ -684,6 +704,7 @@ const ChatRouteChildren: ChatRouteChildren = {
   ChatAgentsRoute: ChatAgentsRoute,
   ChatAzureReposRoute: ChatAzureReposRoute,
   ChatBrainRoute: ChatBrainRoute,
+  ChatIntelligenceRoute: ChatIntelligenceRoute,
   ChatIssuesRoute: ChatIssuesRoute,
   ChatNewRoute: ChatNewRoute,
   ChatPullRequestsRoute: ChatPullRequestsRoute,

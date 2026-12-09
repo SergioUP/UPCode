@@ -2,7 +2,16 @@ import { ThreadFindTimelineContext } from "./ThreadFindProvider";
 import { shouldPreserveAssistantLineBreaks } from "@upcode/shared/markdownPipeline";
 import { MarkdownFindContext, useFindRevealRef } from "./markdownFindContext";
 import { useChatCanvas } from "./ChatCanvasContext";
-import { WorkLogBlock, WorkLogButton, WorkLogDetails, WorkLogList, WorkLogRow } from "./WorkLog";
+import {
+  WorkLogBlock,
+  WorkLogButton,
+  WorkLogDetails,
+  WorkLogList,
+  WorkLogRow,
+  WorkLogState,
+  type WorkLogStage,
+} from "./WorkLog";
+import { DiffStatLabel } from "./DiffStatLabel";
 import { PullRequestGlyph } from "../pullRequest/pullRequestIcons";
 import type { WorktreeSetupSnapshot } from "@upcode/contracts";
 import { ReadOnlySourcePreview } from "../files/AttachmentFilePreview";
@@ -3881,7 +3890,7 @@ function ThinkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "think
       <div>
         <button
           type="button"
-          className="w-full cursor-pointer rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70"
+          className="w-full cursor-pointer rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
           aria-expanded={showUnavailable}
           onClick={() => setShowUnavailable((open) => !open)}
         >
@@ -3914,6 +3923,7 @@ function LiveActivityRow({
   failed = false,
   active = false,
   shimmer = false,
+  stage,
 }: {
   label: ReactNode;
   iconName?: WorkEntryIconName;
@@ -3921,6 +3931,7 @@ function LiveActivityRow({
   failed?: boolean;
   active?: boolean;
   shimmer?: boolean;
+  stage?: WorkLogStage;
 }) {
   const animated = active && !failed;
   const showShimmer = animated && shimmer;
@@ -3942,6 +3953,7 @@ function LiveActivityRow({
           <LiveActivityContent label={label} iconName={iconName} toolIcon={toolIcon} highlighted />
         </ActivityShimmerOverlay>
       ) : null}
+      {stage ? <div data-studio-live-trace={stage} aria-hidden="true" /> : null}
     </div>
   );
 }
@@ -4066,6 +4078,7 @@ function LiveWorkEntryTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "
   const threadLabel = threadReadLabel(label, threadTarget);
 
   const failed = workEntryDisplayIndicatesToolFailure(row.entry);
+  const stage = resolveWorkLogStage(row.entry, row.active);
   // The expanded group already lists the thought, so the preview steps aside.
   const thoughtLine = row.thought && !row.expanded ? liveThoughtLine(row.thought.detail ?? "") : "";
   // While the thought itself streams, the status line just says Thinking.
@@ -4142,6 +4155,7 @@ function LiveWorkEntryTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "
         toolIcon={row.entry.toolIcon ?? row.entry.toolSource?.icon}
         failed={failed}
         active={row.active}
+        {...(stage ? { stage } : {})}
       />
     </button>
   );
@@ -5474,6 +5488,25 @@ type WorkEntryRowProps = {
   onToggleEntry?: ((collapsed: boolean) => void) | undefined;
 };
 
+function resolveWorkLogStage(entry: TimelineWorkEntry, active: boolean): WorkLogStage | undefined {
+  if (workEntryDisplayIndicatesToolFailure(entry)) return "failed";
+  if (entry.toolLifecycleStatus === "completed")
+    return workLogEntryIsToolLike(entry) ? "completed" : undefined;
+  if (!active && entry.toolLifecycleStatus !== "inProgress") return undefined;
+  if (entry.requestKind || entry.itemType === "user_input_request") return "waiting";
+  if (entry.itemType === "reasoning") return "thinking";
+  const action = toolGroupAction(entry);
+  if (action === "read" || action === "search" || action === "code-search") return "reading";
+  if (action === "edit" || entry.itemType === "file_change") return "coding";
+  if (action === "command" || entry.itemType === "command_execution") {
+    const command = entry.rawCommand ?? entry.command ?? "";
+    return /(?:^|\s)(?:test|pytest|vitest|jest|cargo test)(?:\s|$)/.test(command)
+      ? "testing"
+      : "command";
+  }
+  return workLogEntryIsToolLike(entry) ? "tool" : undefined;
+}
+
 const SimpleWorkEntryRow = memo(function SimpleWorkEntryRow(props: WorkEntryRowProps) {
   const ctx = use(TimelineRowCtx);
   const item = props.workEntry.projectedItem?.item;
@@ -5604,6 +5637,9 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
       ? undefined
       : (workEntry.toolIcon ?? workEntry.toolSource?.icon);
   const isReasoning = workEntry.itemType === "reasoning";
+  const stage = resolveWorkLogStage(workEntry, workEntry.toolLifecycleStatus === "inProgress");
+  const fileChange =
+    workEntry.projectedItem?.item.type === "file_change" ? workEntry.projectedItem.item : null;
   // The question is the row's identity: a generic "User input submitted"
   // label buries what was asked, so lead with the question text (even over a
   // lone tool row's display label) and keep the answer as the trailing preview.
@@ -5727,6 +5763,7 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
   return (
     <WorkLogRow
       activityCard
+      data-studio-work-row={stage}
       data-v2-item-type={workEntry.projectedItem?.item.type}
       data-v2-item-visibility={workEntry.projectedItem?.visibility}
       {...rowToggleProps}
@@ -5791,6 +5828,14 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
       }
       trailing={
         <>
+          {fileChange &&
+          (fileChange.additions !== undefined || fileChange.deletions !== undefined) ? (
+            <DiffStatLabel
+              additions={fileChange.additions ?? 0}
+              deletions={fileChange.deletions ?? 0}
+            />
+          ) : null}
+          {stage ? <WorkLogState stage={stage} /> : null}
           {createdThread ? (
             <button
               type="button"

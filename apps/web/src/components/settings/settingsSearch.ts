@@ -261,6 +261,36 @@ export const SETTINGS_SEARCH_ITEMS = [
     targetId: "appearance",
   },
   {
+    id: "appearance-cursor-effects",
+    title: "Cursor Effects",
+    to: "/settings/appearance",
+    searchTerms: ["mouse pointer cursor trail click neon motion effects"],
+  },
+  ...[
+    [
+      "appearance-backgrounds",
+      "Animated Backgrounds",
+      "particles wallpaper leaves rain embers mist constellations ink",
+    ],
+    ["appearance-welcome", "Welcome Experience", "new conversation greetings shortcuts"],
+    ["appearance-microinteractions", "Microinteractions", "interface transitions animation motion"],
+    [
+      "appearance-visual-effects",
+      "Visual Effects",
+      "intensity professional balanced immersive lighting nexus accent",
+    ],
+    [
+      "appearance-performance",
+      "Appearance Performance",
+      "frame rate fps reduced motion pause while working",
+    ],
+  ].map(([id, title, terms]) => ({
+    id: id!,
+    title: title!,
+    to: "/settings/appearance" as const,
+    searchTerms: [terms!],
+  })),
+  {
     // Prefixed because the slider control already owns the `appearance-contrast` id.
     id: "setting-appearance-contrast",
     title: "Contrast",

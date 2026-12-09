@@ -86,6 +86,24 @@ function contrastRatio(first: string, second: string): number {
 }
 
 describe("theme files", () => {
+  it("keeps Shinobi content and actions readable across dark surfaces", () => {
+    const theme = getThemeDefinition("shinobi")!;
+    expect(getThemeColorsForMode(theme, "light")).toBeNull();
+    const colors = theme.colors;
+    for (const [foreground, background] of [
+      [colors.text, colors.canvas],
+      [colors.textMuted, colors.surface],
+      [colors.placeholder, colors.surfaceRaised],
+      [colors.sidebarForeground, colors.sidebarRowSelected],
+      [colors.messageActionForeground, colors.messageAction],
+      [colors.messageActionForeground, colors.messageActionHover],
+      [colors.codeForeground, colors.codeBackground],
+      [colors.terminalForeground, colors.terminalBackground],
+    ] as const) {
+      expect(contrastRatio(foreground, background)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it("keeps every built-in palette value in canonical OKLCH form", () => {
     for (const theme of BUILT_IN_THEMES) {
       for (const colors of [theme.colors, ...Object.values(theme.variants ?? {})]) {

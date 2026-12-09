@@ -4,6 +4,7 @@ import {
   CommandId,
   ForwardCompatibleArray,
   IsoDateTime,
+  MessageId,
   ProjectId,
   ScheduledTaskId,
   SecretRef,
@@ -11,6 +12,7 @@ import {
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
 import { ModelSelection } from "./modelSelection.ts";
+import { ProjectIconOverride } from "./project.ts";
 import {
   OrchestrationV2Actor,
   OrchestrationV2CreationSource,
@@ -24,6 +26,26 @@ const TimeOfDay = TrimmedNonEmptyString.check(
 ).annotate({ description: "Local wall-clock time in 24-hour HH:MM form, such as 09:30." });
 
 export const MIN_SCHEDULED_TASK_INTERVAL_MS = 60_000;
+
+export const IntelligenceFinding = Schema.Struct({
+  title: TrimmedNonEmptyString.check(Schema.isMaxLength(120)),
+  summary: TrimmedNonEmptyString.check(Schema.isMaxLength(500)),
+});
+
+export const MAX_INTELLIGENCE_MISSION_DISPATCHES = 4;
+export const IntelligenceMissionDispatches = Schema.Array(
+  Schema.Struct({
+    threadId: ThreadId,
+    messageId: MessageId,
+    dispatchedAt: IsoDateTime,
+  }),
+).check(Schema.isMaxLength(MAX_INTELLIGENCE_MISSION_DISPATCHES));
+
+export const INTELLIGENCE_FINDINGS_INSTRUCTIONS = [
+  "If this mission found actionable, evidence-backed discoveries, finish your answer with a single fenced `intelligence-findings` block.",
+  'Inside the block write a valid JSON array of up to three objects with "title" (up to 120 characters) and "summary" (up to 500 characters). Keep evidence and links in the conversation.',
+  "Omit the block if nothing merits attention or if the required sources were unavailable.",
+].join(" ");
 
 const ScheduledTaskIntervalMs = Schema.Int.check(Schema.isGreaterThan(0)).annotate({
   description: "Positive interval in milliseconds.",
@@ -172,6 +194,10 @@ export type ScheduledTaskWebhookEndpoint = typeof ScheduledTaskWebhookEndpoint.T
 
 export const ScheduledTask = Schema.Struct({
   id: ScheduledTaskId,
+  intelligenceMission: Schema.optionalKey(Schema.Literal(true)),
+  missionIcon: Schema.optionalKey(ProjectIconOverride),
+  missionDispatches: Schema.optionalKey(IntelligenceMissionDispatches),
+  lastDispatchThreadId: Schema.optionalKey(ThreadId),
   title: TrimmedNonEmptyString,
   prompt: TrimmedNonEmptyString,
   enabled: Schema.Boolean,
@@ -207,6 +233,9 @@ export type ScheduledTaskListResult = typeof ScheduledTaskListResult.Type;
 
 export const ScheduledTaskUpsertInput = Schema.Struct({
   id: Schema.optional(ScheduledTaskId),
+  /** Marks a new task as an Intelligence mission. Edits preserve its original classification. */
+  intelligenceMission: Schema.optionalKey(Schema.Literal(true)),
+  missionIcon: Schema.optionalKey(ProjectIconOverride),
   requireExisting: Schema.optional(Schema.Boolean).annotate({
     description: "Reject the save if the task no longer exists, for edits from a client form.",
   }),

@@ -289,6 +289,7 @@ export function resolveWorktreeSetupProgress(input: {
 
 export function resolveDraftHeroState(input: {
   isLocalDraftThread: boolean;
+  isLoadedEmptyThread?: boolean;
   hasTimelineEntries: boolean;
   isWorking: boolean;
   draftHeroDockRequested: boolean;
@@ -303,7 +304,7 @@ export function resolveDraftHeroState(input: {
     return true;
   }
   return (
-    input.isLocalDraftThread &&
+    (input.isLocalDraftThread || input.isLoadedEmptyThread === true) &&
     !input.hasTimelineEntries &&
     !input.isWorking &&
     !input.draftHeroDockRequested

@@ -4,6 +4,7 @@ import { Spinner } from "~/components/ui/spinner";
 
 import { Toast } from "@base-ui/react/toast";
 import {
+  isValidElement,
   useEffect,
   useMemo,
   useState,
@@ -23,6 +24,7 @@ import { MorphIcon } from "~/components/MorphIcon";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { resolveThreadRouteTarget } from "~/threadRoutes";
+import { recordNotifications } from "~/state/notificationInbox";
 import {
   buildVisibleToastLayout,
   hasVisibleToastAction,
@@ -32,6 +34,7 @@ import {
 import { Tooltip, TooltipPopup, TooltipTrigger } from "./tooltip";
 
 export type ThreadToastData = {
+  skipNotificationInbox?: boolean;
   threadRef?: ScopedThreadRef | null;
   threadId?: ThreadId | null;
   leadingIcon?: ReactNode;
@@ -71,7 +74,19 @@ export type ThreadToastData = {
 const toastManager = Toast.createToastManager<ThreadToastData>();
 const anchoredToastManager = Toast.createToastManager<ThreadToastData>();
 type ToastId = ReturnType<typeof toastManager.add>;
+const toastInboxPrefix = `toast:${Date.now()}:${Math.random().toString(36).slice(2)}`;
 const threadToastVisibleTimeoutRemainingMs = new Map<ToastId, number>();
+
+function toastText(content: ReactNode): string {
+  if (typeof content === "string" || typeof content === "number") return String(content).trim();
+  if (Array.isArray(content))
+    return content
+      .map((item) => toastText(item))
+      .filter(Boolean)
+      .join(" ");
+  if (isValidElement<{ children?: ReactNode }>(content)) return toastText(content.props.children);
+  return "";
+}
 
 const TOAST_ICONS = {
   error: CircleAlertIcon,
@@ -534,6 +549,33 @@ function Toasts({ position }: { position: ToastPosition }) {
     shouldRenderThreadScopedToast(toast.data, activeThreadRef),
   );
   const visibleToastLayout = buildVisibleToastLayout(visibleToasts);
+
+  useEffect(() => {
+    const createdAt = Date.now();
+    recordNotifications(
+      toasts.flatMap((toast) => {
+        if (toast.data?.skipNotificationInbox || toast.type === "loading") return [];
+        const title = toastText(toast.title);
+        if (!title) return [];
+        const level =
+          toast.type === "error" || toast.type === "warning" || toast.type === "success"
+            ? toast.type
+            : "info";
+        const threadRef = toast.data?.threadRef;
+        return [
+          {
+            id: `${toastInboxPrefix}:${toast.id}`,
+            source: "app" as const,
+            level,
+            title,
+            description: toastText(toast.description),
+            createdAt,
+            ...(threadRef ? { threadRef } : {}),
+          },
+        ];
+      }),
+    );
+  }, [toasts]);
 
   useEffect(() => {
     const activeToastIds = new Set(toasts.map((toast) => toast.id));

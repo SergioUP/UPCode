@@ -1,7 +1,60 @@
-import { createContext, use, type ComponentProps, type ReactNode } from "react";
+import { createContext, use, useEffect, useRef, type ComponentProps, type ReactNode } from "react";
 import { cn } from "../../lib/utils";
+import { animateVisual } from "../../appearance/animate";
 
 const GroupedRows = createContext(false);
+
+export type WorkLogStage =
+  | "thinking"
+  | "reading"
+  | "coding"
+  | "tool"
+  | "command"
+  | "testing"
+  | "waiting"
+  | "completed"
+  | "failed";
+const STAGE_LABELS: Record<WorkLogStage, string> = {
+  thinking: "Thinking",
+  reading: "Reading",
+  coding: "Editing",
+  tool: "Calling tool",
+  command: "Running",
+  testing: "Testing",
+  waiting: "Waiting for you",
+  completed: "Completed",
+  failed: "Failed",
+};
+
+export function WorkLogState({ stage }: { readonly stage: WorkLogStage }) {
+  const marker = useRef<HTMLSpanElement>(null);
+  const previous = useRef(stage);
+  useEffect(() => {
+    const changed = stage !== previous.current;
+    previous.current = stage;
+    const isTerminal = stage === "completed" || stage === "failed";
+    if (!changed && isTerminal) return;
+    const motion = animateVisual(
+      marker.current,
+      {
+        transform: ["scale(0.7)", isTerminal ? "scale(1.42)" : "scale(1.25)", "scale(1)"],
+        opacity: [0.6, 1, 1],
+      },
+      isTerminal ? 0.31 : 0.44,
+    );
+    return () => motion?.cancel();
+  }, [stage]);
+
+  return (
+    <span
+      data-studio-work-stage={stage}
+      className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-current/20 px-1.5 py-0.5 text-2xs leading-none"
+    >
+      <span ref={marker} className="size-1.5 rounded-full bg-current" aria-hidden="true" />
+      <span className="max-sm:sr-only">{STAGE_LABELS[stage]}</span>
+    </span>
+  );
+}
 
 /** Groups may span virtualized timeline items. Each part owns its trailing space. */
 export function WorkLogBlock({

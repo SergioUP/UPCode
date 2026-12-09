@@ -121,6 +121,7 @@ function ThemeCard(props: {
   readonly onSelectBoth: () => void;
   readonly onSelect: (appearance: MobileThemeAppearance) => void;
   readonly themeId: MobileThemeId;
+  readonly onlyAppearance?: MobileThemeAppearance | undefined;
 }) {
   const choice = (appearance: MobileThemeAppearance, selected: boolean) => (
     <Pressable
@@ -153,20 +154,27 @@ function ThemeCard(props: {
   return (
     <View className="min-w-36 flex-1 basis-[47%] gap-3 rounded-[24px] border border-border bg-grouped-card px-2 py-4">
       <Pressable
-        accessibilityHint="Sets both light and dark appearances"
+        accessibilityHint={
+          props.onlyAppearance
+            ? `Sets the ${props.onlyAppearance} appearance`
+            : "Sets both light and dark appearances"
+        }
         accessibilityLabel={`${props.label} theme`}
         accessibilityRole="button"
         accessibilityState={{
           disabled: props.disabled,
-          selected: props.lightSelected && props.darkSelected,
+          selected:
+            props.onlyAppearance === "dark"
+              ? props.darkSelected
+              : props.lightSelected && (props.onlyAppearance === "light" || props.darkSelected),
         }}
         className="absolute inset-0 rounded-[24px] active:bg-subtle"
         disabled={props.disabled}
         onPress={props.onSelectBoth}
       />
       <View className="flex-row items-center justify-center gap-2 py-1" pointerEvents="box-none">
-        {choice("light", props.lightSelected)}
-        {choice("dark", props.darkSelected)}
+        {props.onlyAppearance !== "dark" ? choice("light", props.lightSelected) : null}
+        {props.onlyAppearance !== "light" ? choice("dark", props.darkSelected) : null}
       </View>
       <Text
         className="min-w-0 flex-1 px-1 text-lg font-upcode-medium"
@@ -326,8 +334,19 @@ export function ThemeAppearanceSection() {
               label={theme.label}
               darkSelected={theme.id === themeIds.dark}
               lightSelected={theme.id === themeIds.light}
-              onSelect={(appearance) => setThemeIdForAppearance(appearance, theme.id)}
-              onSelectBoth={() => setThemeIdForBothAppearances(theme.id)}
+              onlyAppearance={theme.onlyAppearance}
+              onSelect={(appearance) => {
+                setThemeIdForAppearance(appearance, theme.id);
+                if (theme.onlyAppearance) setThemeMode(appearance);
+              }}
+              onSelectBoth={() => {
+                if (theme.onlyAppearance) {
+                  setThemeIdForAppearance(theme.onlyAppearance, theme.id);
+                  setThemeMode(theme.onlyAppearance);
+                } else {
+                  setThemeIdForBothAppearances(theme.id);
+                }
+              }}
               themeId={theme.id}
             />
           ))}

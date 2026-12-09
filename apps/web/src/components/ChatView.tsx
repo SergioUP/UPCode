@@ -238,6 +238,9 @@ import {
   type Thread,
 } from "../types";
 import { useTheme } from "../hooks/useTheme";
+import { StudioBackgroundSlot } from "../appearance/AmbientBackground";
+import { studioExperienceFor, useStudioPreferences } from "../appearance/preferences";
+import { resolveThemeHalf } from "../themePalette";
 import { writeTextToClipboard } from "../hooks/useCopyToClipboard";
 import { isCommandPaletteOpen } from "../commandPaletteBus";
 import { subscribeSnapShotComposerFocus } from "../lib/desktopSnapShot";
@@ -442,6 +445,11 @@ import { ChatComposer, type ChatComposerHandle } from "./chat/ChatComposer";
 import { createPageScrollController, type PageScrollKey } from "./chat/pageScrollController";
 import { isTimelineScrollTarget } from "./chat/timelineScrollTarget";
 import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
+import {
+  StudioWelcomeActions,
+  StudioWelcomeHeading,
+  StudioWelcomePresence,
+} from "./chat/StudioWelcome";
 import { ExpandedImageDialog } from "./chat/ExpandedImageDialog";
 import { PullRequestThreadDialog } from "./PullRequestThreadDialog";
 import type { AssistantCitationRequest } from "./chat/AssistantCitationSource";
@@ -664,6 +672,7 @@ function useDraftHeroLayoutTransition(
     if (
       stateChanged &&
       animationsActive &&
+      !window.matchMedia("(prefers-reduced-motion: reduce)").matches &&
       !mobileComposerTransitionActive &&
       transitionGroup &&
       previousComposerRect &&
@@ -1792,7 +1801,11 @@ export default function ChatView(props: ChatViewProps) {
       ? { citation, key: citationLocation.key ?? citationLocation.href }
       : null;
   }, [citationLocation.href, citationLocation.key, environmentId, threadId]);
-  const { resolvedTheme } = useTheme();
+  const { resolvedTheme, theme, themeHalves } = useTheme();
+  const [studio] = useStudioPreferences();
+  const welcomeTheme = resolveThemeHalf(theme, themeHalves, resolvedTheme);
+  const themedWelcome = studio.welcome && studioExperienceFor(welcomeTheme) !== undefined;
+  const animateWelcome = themedWelcome && studio.microinteractions;
   // Granular store selectors — avoid subscribing to prompt changes.
   const composerRuntimeMode = useComposerDraftStore(
     (store) => store.getComposerDraft(composerDraftTarget)?.runtimeMode ?? null,
@@ -4090,6 +4103,13 @@ export default function ChatView(props: ChatViewProps) {
     activeThreadKey !== null && dockedDraftHeroThreadKey === activeThreadKey;
   const isDraftHeroState = resolveDraftHeroState({
     isLocalDraftThread,
+    isLoadedEmptyThread:
+      isServerThread &&
+      threadSyncPhase === null &&
+      serverProjection !== null &&
+      serverThread?.latestRun === null &&
+      serverProjection.runs.length === 0 &&
+      serverProjection.messages.length === 0,
     hasTimelineEntries: timelineEntries.length > 0,
     isWorking,
     draftHeroDockRequested,
@@ -4098,8 +4118,14 @@ export default function ChatView(props: ChatViewProps) {
   });
   const draftHeroTransition = useDraftHeroLayoutTransition(
     isDraftHeroState,
-    panelAnimationsActive,
-    panelAnimationDurationMs,
+    panelAnimationsActive || animateWelcome,
+    panelAnimationsActive
+      ? panelAnimationDurationMs
+      : studio.profile === "immersive"
+        ? 330
+        : studio.profile === "balanced"
+          ? 255
+          : 190,
   );
   const captureDraftHeroComposerRect = draftHeroTransition.captureComposerRect;
   const { turnDiffSummaries } = useTurnDiffSummaries(serverProjection);
@@ -11361,6 +11387,7 @@ export default function ChatView(props: ChatViewProps) {
   const panelToggleControls = (
     <PanelLayoutControls
       {...panelToggleControlProps}
+      showNotificationCenter
       showThreadPanelControl={!inlineRightPanelOwnsTitleBar}
     />
   );
@@ -11475,7 +11502,7 @@ export default function ChatView(props: ChatViewProps) {
           {isElectron && rightPanelControlsAtRoot ? (
             <span
               aria-hidden
-              className="pointer-events-none fixed top-[var(--workspace-controls-top)] right-[var(--workspace-controls-right)] h-[var(--workspace-topbar-height)] w-28 [-webkit-app-region:no-drag]"
+              className="pointer-events-none fixed top-[var(--workspace-controls-top)] right-[var(--workspace-controls-right)] h-[var(--workspace-topbar-height)] w-40 [-webkit-app-region:no-drag]"
             />
           ) : null}
           {!rightPanelControlsAtRoot && !rightPanelControlsInPanel ? panelLayoutControls : null}
@@ -11559,6 +11586,7 @@ export default function ChatView(props: ChatViewProps) {
               data-chat-surface=""
               className="relative flex min-h-0 flex-1 flex-col bg-background"
             >
+              {isDraftHeroState ? <StudioBackgroundSlot scope="welcome" /> : null}
               {/* Messages — LegendList handles virtualization and scrolling internally */}
               <MessagesTimeline
                 citationRequest={paintOnlyDisplayedTimeline ? null : citationRequest}
@@ -11704,7 +11732,21 @@ export default function ChatView(props: ChatViewProps) {
                   data-chat-composer-stack="true"
                   className="group/composer-stack pointer-events-auto relative z-10 mx-auto w-full max-w-(--chat-content-max-width)"
                 >
-                  {isDraftHeroState ? (
+                  {themedWelcome ? (
+                    <StudioWelcomePresence
+                      active={isDraftHeroState}
+                      animate={animateWelcome}
+                      className="absolute inset-x-0 bottom-full pb-3"
+                    >
+                      <StudioWelcomeHeading theme={welcomeTheme}>
+                        <DraftHeroHeadline
+                          draftId={draftId}
+                          activeProjectRef={activeProjectRef}
+                          activeProjectTitle={activeProject?.title ?? null}
+                        />
+                      </StudioWelcomeHeading>
+                    </StudioWelcomePresence>
+                  ) : isDraftHeroState ? (
                     <div className="absolute inset-x-0 bottom-full">
                       <div
                         className="pb-4 group-has-data-[composer-shoulder-tab]/composer-stack:pb-0"
@@ -11737,6 +11779,7 @@ export default function ChatView(props: ChatViewProps) {
                       <ComposerSurface.Host
                         inert={isSavingQueuedEdit}
                         aria-busy={isSavingQueuedEdit}
+                        data-studio-composer={isWorking ? "working" : "ready"}
                       >
                         <div className="relative z-10">
                           {showProviderSubagentBar ? (
@@ -12000,6 +12043,30 @@ export default function ChatView(props: ChatViewProps) {
                         </div>
                       </div>
                     </ComposerSurface.Shell>
+                    {themedWelcome ? (
+                      <StudioWelcomePresence
+                        active={isDraftHeroState}
+                        animate={animateWelcome}
+                        className="absolute inset-x-0 top-full"
+                      >
+                        <StudioWelcomeActions
+                          project={activeProjectRef}
+                          theme={welcomeTheme}
+                          onPrompt={(starter) => {
+                            const existing =
+                              useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)
+                                ?.prompt ?? "";
+                            setComposerDraftPrompt(
+                              composerDraftTarget,
+                              existing.trim() ? `${existing.trimEnd()}\n\n${starter}` : starter,
+                            );
+                            requestAnimationFrame(() => {
+                              composerRef.current?.focusAtEnd();
+                            });
+                          }}
+                        />
+                      </StudioWelcomePresence>
+                    ) : null}
                     <div
                       aria-hidden
                       className="h-[calc(env(safe-area-inset-bottom)+1rem)] sm:h-[calc(env(safe-area-inset-bottom)+1.25rem)]"

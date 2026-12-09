@@ -1,7 +1,11 @@
 import {
   CommandId,
   MessageId,
+  INTELLIGENCE_FINDINGS_INSTRUCTIONS,
+  IntelligenceMissionDispatches,
+  MAX_INTELLIGENCE_MISSION_DISPATCHES,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
+  ProjectIconOverride,
   ScheduledTask,
   ScheduledTaskError,
   ScheduledTaskId,
@@ -157,6 +161,10 @@ export type WebhookTriggerResult =
   | { readonly _tag: "expired" };
 
 const decodeTask = Schema.decodeUnknownEffect(ScheduledTask);
+const decodeMissionIcon = Schema.decodeUnknownEffect(Schema.fromJsonString(ProjectIconOverride));
+const decodeMissionDispatches = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(IntelligenceMissionDispatches),
+);
 const decodeTaskId = Schema.decodeUnknownOption(ScheduledTaskId);
 const decodeScheduleJson = Schema.decodeUnknownEffect(
   Schema.fromJsonString(ScheduledTask.fields.schedule),
@@ -176,6 +184,10 @@ const encodeMissingFieldsJson = Schema.encodeSync(MissingFieldsJson);
 
 interface ScheduledTaskRow {
   readonly task_id: string;
+  readonly intelligence_mission: number;
+  readonly mission_icon_json: string | null;
+  readonly mission_dispatches_json: string | null;
+  readonly last_dispatch_thread_id: string | null;
   readonly title: string;
   readonly prompt: string;
   readonly enabled: number;
@@ -314,10 +326,22 @@ const decodeRow = (row: ScheduledTaskRow, origin: WebhookOrigin | null = null) =
     const webhook = schedule.type === "webhook" ? webhookEndpoint(row, origin) : undefined;
     const workspaceStrategy = yield* decodeWorkspaceStrategyJson(row.workspace_strategy_json);
     const modelSelection = yield* decodeModelSelectionJson(row.model_selection_json);
+    const missionIcon =
+      row.mission_icon_json === null ? undefined : yield* decodeMissionIcon(row.mission_icon_json);
+    const missionDispatches =
+      row.mission_dispatches_json === null
+        ? undefined
+        : yield* decodeMissionDispatches(row.mission_dispatches_json);
     return yield* decodeTask({
       // The stored id decodes through the task schema so a corrupt value fails
       // as a typed parse error, not a `ScheduledTaskId.make` defect.
       id: row.task_id,
+      ...(row.intelligence_mission === 1 ? { intelligenceMission: true } : {}),
+      ...(missionIcon === undefined ? {} : { missionIcon }),
+      ...(missionDispatches === undefined ? {} : { missionDispatches }),
+      ...(row.last_dispatch_thread_id === null
+        ? {}
+        : { lastDispatchThreadId: row.last_dispatch_thread_id }),
       title: row.title,
       prompt: row.prompt,
       enabled: row.enabled === 1,
@@ -416,6 +440,10 @@ export const layer = Layer.effect(
     const selectAllRows = () => sql<ScheduledTaskRow>`
       SELECT
         task_id,
+        intelligence_mission,
+        mission_icon_json,
+        mission_dispatches_json,
+        last_dispatch_thread_id,
         title,
         prompt,
         enabled,
@@ -451,6 +479,10 @@ export const layer = Layer.effect(
     const getRows = (id: ScheduledTaskId) => sql<ScheduledTaskRow>`
       SELECT
         task_id,
+        intelligence_mission,
+        mission_icon_json,
+        mission_dispatches_json,
+        last_dispatch_thread_id,
         title,
         prompt,
         enabled,
@@ -531,6 +563,8 @@ export const layer = Layer.effect(
       sql<{ task_id: string }>`
         INSERT INTO scheduled_tasks (
           task_id,
+          intelligence_mission,
+          mission_icon_json,
           title,
           prompt,
           enabled,
@@ -555,6 +589,8 @@ export const layer = Layer.effect(
         )
         SELECT
           ${task.id},
+          ${task.intelligenceMission === true ? 1 : 0},
+          ${task.missionIcon === undefined ? null : JSON.stringify(task.missionIcon)},
           ${task.title},
           ${task.prompt},
           ${task.enabled ? 1 : 0},
@@ -581,6 +617,11 @@ export const layer = Layer.effect(
         ON CONFLICT (task_id)
         DO UPDATE SET
           title = excluded.title,
+          mission_icon_json = CASE
+            WHEN scheduled_tasks.intelligence_mission = 1
+            THEN COALESCE(excluded.mission_icon_json, scheduled_tasks.mission_icon_json)
+            ELSE NULL
+          END,
           prompt = excluded.prompt,
           enabled = excluded.enabled,
           schedule_json = excluded.schedule_json,
@@ -656,6 +697,8 @@ export const layer = Layer.effect(
       readonly nextRunAtIso: string | null;
       readonly status: "succeeded" | "failed";
       readonly error: string | null;
+      readonly dispatchedThreadId: ThreadId | null;
+      readonly missionDispatches: ScheduledTask["missionDispatches"];
       readonly startedAtIso: string;
     }) =>
       sql`
@@ -664,6 +707,11 @@ export const layer = Layer.effect(
             next_run_at = ${input.nextRunAtIso},
             last_run_status = ${input.status},
             last_run_error = ${input.error},
+            last_dispatch_thread_id = COALESCE(${input.dispatchedThreadId}, last_dispatch_thread_id),
+            mission_dispatches_json = COALESCE(
+              ${input.missionDispatches ? JSON.stringify(input.missionDispatches) : null},
+              mission_dispatches_json
+            ),
             run_count = run_count + 1
         WHERE task_id = ${input.id}
           AND last_run_status = 'running'
@@ -788,6 +836,12 @@ export const layer = Layer.effect(
         // after the poll read are honoured. A webhook prompt was rendered
         // from the row when the request arrived.
         const prompt = webhook?.prompt ?? active.prompt;
+        const text =
+          active.intelligenceMission &&
+          prompt.length + 2 + INTELLIGENCE_FINDINGS_INSTRUCTIONS.length <=
+            PROVIDER_SEND_TURN_MAX_INPUT_CHARS
+            ? `${prompt}\n\n${INTELLIGENCE_FINDINGS_INSTRUCTIONS}`
+            : prompt;
 
         // Effect.exit (not Effect.result) so defects and interruptions in the
         // dispatch are also captured and recorded as a failed run instead of
@@ -795,49 +849,64 @@ export const layer = Layer.effect(
         const result =
           active.threadId === null
             ? yield* Effect.exit(
-                threadLaunch.launch({
-                  commandId,
-                  projectId: active.projectId,
-                  title: active.title,
-                  modelSelection: active.modelSelection,
-                  runtimeMode: active.runtimeMode,
-                  interactionMode: active.interactionMode,
-                  workspaceStrategy: active.workspaceStrategy,
-                  initialMessage: {
-                    messageId,
-                    scheduledTaskId: active.id,
-                    text: prompt,
-                    attachments: [],
-                  },
-                  createdBy: active.createdBy,
-                  creationSource: active.creationSource,
-                }),
+                threadLaunch
+                  .launch({
+                    commandId,
+                    projectId: active.projectId,
+                    title: active.title,
+                    modelSelection: active.modelSelection,
+                    runtimeMode: active.runtimeMode,
+                    interactionMode: active.interactionMode,
+                    workspaceStrategy: active.workspaceStrategy,
+                    initialMessage: {
+                      messageId,
+                      scheduledTaskId: active.id,
+                      text,
+                      attachments: [],
+                    },
+                    createdBy: active.createdBy,
+                    creationSource: active.creationSource,
+                  })
+                  .pipe(Effect.map((launched) => launched.threadId)),
               )
             : yield* Effect.exit(
-                threadManagement.sendToThread({
-                  projectId: active.projectId,
-                  commandId,
-                  threadId: ThreadId.make(active.threadId),
-                  messageId,
-                  scheduledTaskId: active.id,
-                  text: prompt,
-                  attachments: [],
-                  modelSelection: active.modelSelection,
-                  // Scheduled prompts must not interrupt tools in the bound thread.
-                  mode: "queue",
-                  createdBy: active.createdBy,
-                  creationSource: active.creationSource,
-                }),
+                threadManagement
+                  .sendToThread({
+                    projectId: active.projectId,
+                    commandId,
+                    threadId: ThreadId.make(active.threadId),
+                    messageId,
+                    scheduledTaskId: active.id,
+                    text,
+                    attachments: [],
+                    modelSelection: active.modelSelection,
+                    // Scheduled prompts must not interrupt tools in the bound thread.
+                    mode: "queue",
+                    createdBy: active.createdBy,
+                    creationSource: active.creationSource,
+                  })
+                  .pipe(Effect.as(active.threadId)),
               );
 
         const completedAt = yield* localNow;
         const runSucceeded = result._tag === "Success";
         const lastRunStatus = runSucceeded ? ("succeeded" as const) : ("failed" as const);
         const lastRunError = runSucceeded ? null : errorMessage(result.cause);
+        const dispatchedThreadId =
+          active.intelligenceMission && result._tag === "Success" ? result.value : null;
         // Re-read the task so the next run is computed from the schedule as it
         // is *now* (the user may have edited or deleted it while we ran).
         const current = yield* findTask(task.id);
         const scheduleSource = current ?? task;
+        const missionDispatches =
+          dispatchedThreadId === null
+            ? undefined
+            : [
+                { threadId: dispatchedThreadId, messageId, dispatchedAt: startedAtIso },
+                ...(scheduleSource.missionDispatches ?? []).filter(
+                  (dispatch) => dispatch.messageId !== messageId,
+                ),
+              ].slice(0, MAX_INTELLIGENCE_MISSION_DISPATCHES);
         const completed: ScheduledTask = {
           ...scheduleSource,
           updatedAt: iso(completedAt),
@@ -846,6 +915,8 @@ export const layer = Layer.effect(
           lastRunStatus,
           lastRunError,
           runCount: scheduleSource.runCount + 1,
+          ...(dispatchedThreadId === null ? {} : { lastDispatchThreadId: dispatchedThreadId }),
+          ...(missionDispatches === undefined ? {} : { missionDispatches }),
         };
         if (current !== null) {
           // startedAtIso in the guard ensures this writes only to the row this
@@ -857,6 +928,8 @@ export const layer = Layer.effect(
             nextRunAtIso: completed.nextRunAt,
             status: lastRunStatus,
             error: lastRunError,
+            dispatchedThreadId,
+            missionDispatches,
             startedAtIso,
           });
           yield* notifyChanged;
@@ -1078,8 +1151,17 @@ export const layer = Layer.effect(
           existingTask !== null &&
           existingTask.enabled === input.enabled &&
           isSameSchedule(existingTask.schedule, schedule);
+        const isMission =
+          existingTask === null ? input.intelligenceMission : existingTask.intelligenceMission;
         const task: ScheduledTask = {
           id,
+          ...(isMission ? { intelligenceMission: true } : {}),
+          ...(isMission && input.missionIcon !== undefined
+            ? { missionIcon: input.missionIcon }
+            : {}),
+          ...(existingTask?.lastDispatchThreadId === undefined
+            ? {}
+            : { lastDispatchThreadId: existingTask.lastDispatchThreadId }),
           title: input.title,
           prompt: input.prompt,
           enabled: input.enabled,

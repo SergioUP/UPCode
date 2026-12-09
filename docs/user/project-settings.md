@@ -60,6 +60,29 @@ to override its environment defaults. Worktree directories keep their original n
 If generation fails, or a custom name is invalid or already taken, the temporary
 branch name remains.
 
+## Intelligence missions
+
+On web or desktop, open **Intelligence** from the sidebar and choose **New mission**.
+Choose a card in **Mission Library** to start with instructions and a schedule you can edit.
+Use **Icon & color** in the editor to identify a mission at a glance.
+Choose an environment, project, model, and permission mode, then set the schedule.
+Missions start paused. Use **Run now** to try an interval or fixed-time mission, or
+enable it to let the environment run it automatically. After dispatch, **Open latest
+thread** takes you to the agent's conversation and results.
+**Recent Discoveries** shows findings reported by the latest completed mission runs, with
+a link to the conversation and evidence. Runs without actionable findings stay quiet.
+
+The environment runs missions while its UPCode server is available, even if you
+close the client. See [running UPCode in the background](background-service.md).
+
+## Notification center
+
+On web or desktop, use the bell in the workspace header to review app notices,
+thread updates, and Intelligence findings. Expand a finding to read its summary
+and open the mission thread for the full report. Use **Unread** to catch up or
+**Mark all as read** to clear the counter. Recent notices are saved in the client
+where you received them.
+
 ## Scheduled tasks on mobile
 
 Open **Settings → Scheduled tasks** to create recurring tasks or manage existing

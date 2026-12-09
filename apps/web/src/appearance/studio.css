@@ -1,0 +1,566 @@
+@font-face {
+  font-family: "Inter Studio";
+  src: url("/fonts/inter-studio.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+}
+[data-cursor-preview] {
+  background-image: radial-gradient(circle at center, var(--border) 1px, transparent 1px);
+  background-size: 0.75rem 0.75rem;
+}
+@font-face {
+  font-family: "Space Grotesk Studio";
+  src: url("/fonts/spacegrotesk-studio.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Rajdhani Studio";
+  src: url("/fonts/rajdhani-studio.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono Studio";
+  src: url("/fonts/jetbrainsmono-studio.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+html[data-theme-id="obsidian-glass"] {
+  --font-sans: "Geist", system-ui, sans-serif;
+  --studio-heading: "Geist", system-ui, sans-serif;
+  --studio-secondary-accent: #dce5f6;
+  --studio-surface-curve: 0.9rem;
+  --studio-lit-edge: color-mix(in oklab, var(--foreground) 18%, var(--border));
+  --studio-shadow:
+    inset 0 1px color-mix(in oklab, var(--foreground) 8%, transparent), 0 18px 56px -28px #000b;
+}
+html[data-theme-id="nexus"] {
+  --font-sans: "Inter Studio", system-ui, sans-serif;
+  --studio-heading: "Space Grotesk Studio", system-ui, sans-serif;
+  --studio-secondary-accent: #22d3a6;
+  --studio-surface-curve: 0.4rem;
+  --studio-lit-edge: color-mix(in oklab, var(--app-theme-accent) 32%, var(--border));
+  --studio-shadow:
+    inset 0 1px color-mix(in oklab, var(--app-theme-accent) 14%, transparent),
+    0 14px 36px -24px #000d;
+  --stage-art-top: #2175a2;
+  --stage-art-mid: #16483f;
+  --stage-art-bottom: #10161d;
+}
+html[data-theme-id="cyberpunk"] {
+  --font-sans: "Inter Studio", system-ui, sans-serif;
+  --studio-heading: "Rajdhani Studio", "Space Grotesk Studio", system-ui, sans-serif;
+  --studio-secondary-accent: #22d3ee;
+  --studio-surface-curve: 0.65rem;
+  --studio-lit-edge: color-mix(in oklab, var(--app-theme-accent) 33%, var(--border));
+  --studio-shadow:
+    inset 0 1px color-mix(in oklab, var(--studio-secondary-accent) 12%, transparent),
+    0 14px 42px -23px color-mix(in oklab, var(--app-theme-accent) 37%, #000);
+  --stage-art-top: #732b56;
+  --stage-art-mid: #462e67;
+  --stage-art-bottom: #14101c;
+}
+
+html[data-theme-id="nexus"][data-nexus-accent="custom"] {
+  --app-theme-accent: var(--studio-nexus-accent) !important;
+  --message-action: var(--studio-nexus-accent);
+  --message-action-hover: color-mix(in oklab, var(--studio-nexus-accent) 80%, white);
+  --message-action-foreground: oklch(
+    from var(--studio-nexus-accent) clamp(0, calc((0.58 - l) * 100), 0.99) 0 0
+  );
+  --primary: var(--message-action);
+  --primary-foreground: var(--message-action-foreground);
+}
+
+html:is([data-theme-id="obsidian-glass"], [data-theme-id="nexus"], [data-theme-id="cyberpunk"]) {
+  --font-mono: "JetBrains Mono Studio", ui-monospace, monospace;
+  --radius: var(--studio-surface-curve);
+  --control-radius: calc(var(--studio-surface-curve) * 0.81);
+
+  :is(h1, h2) {
+    font-family: var(--studio-heading);
+  }
+
+  :is(
+    [data-slot="dialog-popup"],
+    [data-slot="popover-popup"],
+    [data-slot="tooltip-popup"],
+    [data-slot="menu-popup"]
+  ) {
+    border-color: var(--studio-lit-edge);
+  }
+
+  &[data-studio-lighting="on"]
+    :is(
+      [data-slot="dialog-popup"],
+      [data-slot="popover-popup"],
+      [data-slot="menu-popup"],
+      [data-work-log-card],
+      [data-chat-composer]
+    ) {
+    box-shadow: var(--studio-shadow);
+  }
+
+  [data-slot="sidebar-inner"] {
+    border-color: var(--studio-lit-edge);
+    background-image: linear-gradient(
+      155deg,
+      color-mix(in oklab, var(--app-theme-accent) 5%, transparent),
+      transparent 56%
+    );
+  }
+}
+
+html[data-theme-id="obsidian-glass"] [data-chat-workspace] {
+  background-image: radial-gradient(
+    ellipse at 42% 14%,
+    color-mix(in oklab, var(--app-theme-accent) 8%, transparent),
+    transparent 58%
+  );
+}
+html[data-theme-id="nexus"] [data-chat-workspace] {
+  --studio-grid: color-mix(in oklab, var(--app-theme-accent) 7%, transparent);
+  background-image:
+    linear-gradient(var(--studio-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--studio-grid) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+html[data-theme-id="cyberpunk"] [data-chat-workspace] {
+  background-image:
+    radial-gradient(
+      ellipse at 94% 19%,
+      color-mix(in oklab, var(--app-theme-accent) 11%, transparent),
+      transparent 53%
+    ),
+    radial-gradient(
+      ellipse at 6% 87%,
+      color-mix(in oklab, var(--studio-secondary-accent) 8%, transparent),
+      transparent 60%
+    );
+}
+html:is([data-theme-id="obsidian-glass"], [data-theme-id="nexus"], [data-theme-id="cyberpunk"])
+  :is(
+    [data-chat-surface],
+    [data-chat-surface] > .bg-background,
+    [data-chat-workspace] [data-chat-header]
+  ) {
+  background-color: transparent;
+}
+
+html[data-studio-global-background="true"] {
+  body {
+    isolation: isolate;
+  }
+  :is(
+    [data-slot="sidebar-inset"],
+    [data-chat-workspace],
+    [data-chat-workspace] > .bg-background,
+    [data-chat-surface],
+    [data-chat-surface] > .bg-background
+  ) {
+    background-color: transparent;
+  }
+  [data-slot="sidebar-inner"] {
+    background-color: color-mix(in srgb, var(--sidebar) 93%, transparent);
+  }
+}
+
+[data-studio-ambient] canvas {
+  opacity: var(--ambient-opacity);
+  filter: blur(var(--ambient-blur));
+}
+[data-studio-backdrop-image] {
+  background:
+    linear-gradient(
+      90deg,
+      color-mix(in oklab, var(--background) 94%, transparent),
+      color-mix(in oklab, var(--background) 62%, transparent)
+    ),
+    var(--ambient-image) center / cover no-repeat;
+  opacity: var(--ambient-opacity);
+  filter: blur(var(--ambient-blur));
+}
+[data-studio-background-card],
+[data-studio-background-stage] {
+  background-color: var(--background);
+}
+[data-studio-background-card][data-studio-background-kind="recommended"] {
+  background-image: radial-gradient(
+    ellipse at 45% 120%,
+    color-mix(in oklab, var(--app-theme-accent) 44%, transparent),
+    transparent 70%
+  );
+}
+:is(
+  [data-studio-background-card],
+  [data-studio-background-stage]
+)[data-studio-background-kind="leaves"] {
+  background-image:
+    radial-gradient(ellipse at 80% 130%, #bc6a484d, transparent 75%),
+    radial-gradient(ellipse at 16% -40%, #94393950, transparent 75%);
+}
+[data-studio-background-card][data-studio-background-kind="rain"] {
+  background-image:
+    linear-gradient(110deg, var(--background) 12%, transparent), url("/themes/cyberpunk/city.webp");
+  background-position: center;
+  background-size: cover;
+}
+:is(
+  [data-studio-background-card],
+  [data-studio-background-stage]
+)[data-studio-background-kind="embers"] {
+  background-image: radial-gradient(ellipse at 58% 160%, #eb8c4654, transparent 68%);
+}
+:is(
+  [data-studio-background-card],
+  [data-studio-background-stage]
+)[data-studio-background-kind="mist"] {
+  background-image:
+    radial-gradient(ellipse at 32% 98%, #a9badc41, transparent 50%),
+    radial-gradient(ellipse at 75% 62%, #a7b3cd23, transparent 60%);
+}
+:is(
+  [data-studio-background-card],
+  [data-studio-background-stage]
+)[data-studio-background-kind="constellations"] {
+  background-image: radial-gradient(
+    circle,
+    color-mix(in oklab, var(--app-theme-accent) 27%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 18px 18px;
+}
+:is(
+  [data-studio-background-card],
+  [data-studio-background-stage]
+)[data-studio-background-kind="ink"] {
+  background-image:
+    radial-gradient(ellipse at 53% 108%, #857daf51, transparent 69%),
+    repeating-radial-gradient(
+      ellipse at 65% 125%,
+      transparent 0 13px,
+      color-mix(in oklab, var(--app-theme-accent) 18%, transparent) 14px 15px,
+      transparent 17px 24px
+    );
+}
+
+@media (forced-colors: active) {
+  [data-studio-ambient],
+  [data-studio-ornament] {
+    display: none;
+  }
+}
+
+html[data-studio-profile="professional"] {
+  --studio-duration: 150ms;
+  --studio-light-strength: 8%;
+}
+html[data-studio-profile="balanced"] {
+  --studio-duration: 200ms;
+  --studio-light-strength: 13%;
+}
+html[data-studio-profile="immersive"] {
+  --studio-duration: 260ms;
+  --studio-light-strength: 19%;
+}
+
+[data-studio-welcome] {
+  --welcome-ink: var(--app-theme-accent);
+  --welcome-light: var(--studio-secondary-accent, var(--foreground));
+}
+[data-studio-welcome] [data-studio-ornament] {
+  isolation: isolate;
+  color: var(--foreground);
+}
+[data-studio-welcome-mark] {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 58%;
+  aspect-ratio: 1;
+  border: 1px solid color-mix(in oklab, var(--welcome-light) 38%, transparent);
+  border-radius: var(--studio-surface-curve, 0.6rem);
+  background: linear-gradient(
+    142deg,
+    color-mix(in oklab, var(--welcome-ink) 24%, var(--background)),
+    var(--card) 91%
+  );
+  color: var(--foreground);
+  box-shadow: 0 0 40px -7px color-mix(in oklab, var(--welcome-ink) 42%, transparent);
+}
+[data-studio-welcome-orbit] {
+  position: absolute;
+  inset: 5%;
+  pointer-events: none;
+}
+[data-studio-welcome="obsidian-glass"] [data-studio-welcome-orbit] {
+  border: 1px solid color-mix(in oklab, var(--welcome-light) 24%, transparent);
+  border-radius: 30%;
+  transform: rotate(12deg) scale(0.82);
+  background: linear-gradient(
+    135deg,
+    color-mix(in oklab, var(--welcome-light) 13%, transparent),
+    transparent 70%
+  );
+}
+[data-studio-welcome="obsidian-glass"] [data-studio-welcome-orbit]:nth-child(2) {
+  transform: rotate(-17deg) scale(0.93);
+  opacity: 0.53;
+}
+[data-studio-welcome="nexus"] [data-studio-welcome-orbit] {
+  border: 1px dashed color-mix(in oklab, var(--welcome-ink) 65%, transparent);
+  border-radius: 50%;
+}
+[data-studio-welcome="nexus"] [data-studio-welcome-orbit]:nth-child(2) {
+  inset: -4%;
+  opacity: 0.57;
+  transform: rotate(37deg) scaleY(0.74);
+  border-style: solid;
+}
+[data-studio-welcome="cyberpunk"] [data-studio-welcome-orbit] {
+  inset: 9% 12%;
+  border: 1px solid var(--welcome-ink);
+  transform: translate(-4px, 2px) skewX(-10deg);
+  opacity: 0.55;
+}
+[data-studio-welcome="cyberpunk"] [data-studio-welcome-orbit]:nth-child(2) {
+  border-color: var(--welcome-light);
+  transform: translate(4px, -2px) skewX(-10deg);
+}
+[data-studio-welcome="shinobi"] [data-studio-welcome-orbit] {
+  border-radius: 50%;
+  border: 2px solid color-mix(in oklab, var(--welcome-ink) 72%, transparent);
+  border-left-color: transparent;
+  transform: rotate(-29deg);
+}
+[data-studio-welcome="shinobi"] [data-studio-welcome-orbit]:nth-child(2) {
+  inset: 2% 5%;
+  scale: 0.94;
+  opacity: 0.42;
+  transform: rotate(-16deg);
+}
+[data-studio-welcome="shinobi"] [data-studio-welcome-mark] {
+  border-color: color-mix(in oklab, var(--welcome-ink) 72%, transparent);
+  box-shadow: none;
+}
+
+html[data-shinobi-focus="on"][data-theme-id="shinobi"]
+  :is([data-studio-ambient], [data-studio-ornament]) {
+  display: none;
+}
+
+@media (max-height: 640px) {
+  [data-studio-welcome] [data-studio-ornament] {
+    width: 2.4rem;
+    height: 2.4rem;
+  }
+  [data-studio-welcome-actions] [data-studio-welcome-recent] {
+    display: none;
+  }
+}
+
+[data-studio-work-stage] {
+  color: var(--muted-foreground);
+}
+[data-studio-work-stage="completed"] {
+  color: var(--success-foreground);
+}
+[data-studio-work-stage="failed"] {
+  color: var(--destructive-foreground);
+}
+[data-studio-work-stage="waiting"] {
+  color: var(--warning-foreground);
+}
+[data-studio-work-stage="coding"],
+[data-studio-work-stage="tool"] {
+  color: var(--ring);
+}
+[data-studio-live-trace] {
+  position: absolute;
+  inset-inline: 8% 0;
+  inset-block-end: 0;
+  height: 1px;
+  opacity: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--app-theme-accent, var(--primary)),
+    transparent
+  );
+  pointer-events: none;
+}
+[data-studio-live-trace="failed"],
+[data-studio-live-trace="completed"] {
+  display: none;
+}
+html[data-theme-id="nexus"] [data-studio-radar] {
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  border: 1px solid var(--studio-lit-edge);
+  background: radial-gradient(
+    circle,
+    transparent 33%,
+    var(--studio-lit-edge) 36% 40%,
+    transparent 42%
+  );
+}
+html[data-theme-id="nexus"] [data-studio-radar="active"] {
+  background-color: var(--accent-surface);
+  border-color: var(--studio-secondary-accent);
+}
+
+html[data-studio-lighting="on"] [data-studio-highlight="true"] {
+  background-image: radial-gradient(
+    circle at var(--studio-highlight-x, 50%) var(--studio-highlight-y, 50%),
+    color-mix(
+      in oklab,
+      var(--app-theme-accent, var(--primary)) var(--studio-light-strength, 9%),
+      transparent
+    ),
+    transparent 82%
+  );
+}
+html[data-studio-lighting="on"] [data-studio-composer]:focus-within::after {
+  border-color: color-mix(in srgb, var(--app-theme-accent, var(--ring)) 38%, var(--border));
+}
+html[data-studio-lighting="on"] [data-studio-composer="working"]::after {
+  border-color: color-mix(in srgb, var(--app-theme-accent, var(--ring)) 55%, var(--border));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-studio-motion="on"] {
+    [data-studio-welcome-presence="enter"] {
+      animation: studio-enter var(--studio-duration, 160ms) ease-out both;
+    }
+    [data-studio-welcome-presence="leave"] {
+      animation: studio-leave 200ms ease-in both;
+      pointer-events: none;
+    }
+    [data-studio-welcome="nexus"] [data-studio-welcome-orbit] {
+      animation: studio-orbital-start 600ms ease-out both;
+    }
+    [data-studio-welcome="cyberpunk"] [data-studio-welcome-mark] {
+      animation: studio-enter 390ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+    [data-studio-live-trace] {
+      animation: studio-work-trace 480ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+    [data-studio-live-trace="reading"] {
+      animation-timing-function: ease-out;
+    }
+    [data-studio-live-trace="tool"] {
+      height: 2px;
+    }
+    [data-studio-work-row="coding"] {
+      animation: studio-enter 170ms ease-out both;
+    }
+    [data-slot="checkbox-indicator"][data-checked] path {
+      stroke-dasharray: 26;
+      animation: studio-checkmark 200ms ease-out both;
+    }
+    [data-slot="sidebar-menu-button"][data-active="true"],
+    [data-sidebar="menu-button"][data-active="true"] {
+      transition:
+        background-color var(--studio-duration, 150ms),
+        color var(--studio-duration, 150ms);
+    }
+    :is([data-slot="popover-popup"], [data-slot="dialog-popup"], [data-slot="tooltip-popup"]) {
+      transition-duration: var(--studio-duration, 150ms);
+    }
+    [data-studio-composer="working"]::before {
+      content: "";
+      position: absolute;
+      pointer-events: none;
+      inset: 0;
+      border-radius: inherit;
+      background: linear-gradient(
+        100deg,
+        transparent 10%,
+        color-mix(in oklab, var(--app-theme-accent, var(--ring)) 15%, transparent) 55%,
+        transparent 92%
+      );
+      animation: studio-composer-ack 500ms ease-out both;
+    }
+  }
+  html[data-studio-motion="on"][data-theme-id="nexus"] [data-studio-radar="active"] {
+    animation: studio-enter 570ms ease-out both;
+  }
+  html[data-studio-motion="on"][data-studio-lighting="on"]
+    :is([data-studio-interactive], [data-theme-library-card]) {
+    transition:
+      translate var(--studio-duration, 150ms) ease-out,
+      border-color var(--studio-duration, 150ms),
+      background-color var(--studio-duration, 150ms);
+  }
+  html[data-studio-motion="on"][data-studio-lighting="on"]
+    :is([data-studio-interactive], [data-theme-library-card]):hover {
+    translate: 0 -1px;
+  }
+}
+
+@keyframes studio-enter {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes studio-leave {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@keyframes studio-orbital-start {
+  from {
+    opacity: 0;
+    scale: 0.72;
+    rotate: -22deg;
+  }
+  to {
+    opacity: 0.85;
+    scale: 1;
+    rotate: 0deg;
+  }
+}
+@keyframes studio-work-trace {
+  0% {
+    opacity: 0;
+    transform: translateX(-82%);
+  }
+  38% {
+    opacity: 0.7;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(66%);
+  }
+}
+@keyframes studio-checkmark {
+  from {
+    stroke-dashoffset: 26;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes studio-composer-ack {
+  0% {
+    opacity: 0;
+  }
+  39% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}

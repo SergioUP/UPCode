@@ -142,6 +142,13 @@ import { ScopedSwitch } from "./ScopedSwitch";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { ThemeLibrary } from "./ThemeSettings";
+import { ShinobiAppearanceSettings } from "./ShinobiAppearanceSettings";
+import { CursorEffectsSettings } from "./CursorEffectsSettings";
+import {
+  AnimatedBackgroundSettings,
+  AppearanceStudioNavigation,
+  StudioExperienceSettings,
+} from "./AppearanceStudioSettings";
 import {
   backgroundActivityOverrideSettings,
   backgroundActivitySharedPolicySettings,
@@ -1186,7 +1193,8 @@ export function AppearanceSettingsPanel() {
 
   return (
     <SettingsPageContainer>
-      <SettingsSection id="appearance" title="Colors & themes" variant="plain" hideTitle>
+      <AppearanceStudioNavigation />
+      <SettingsSection id="appearance" title="Themes" variant="plain" hideTitle>
         <div id={searchableSetting("theme").id}>
           <ThemeLibrary
             appearanceMode={appearanceMode}
@@ -1203,6 +1211,14 @@ export function AppearanceSettingsPanel() {
           />
         </div>
       </SettingsSection>
+
+      {theme === "shinobi" || themeHalves?.dark === "shinobi" ? (
+        <ShinobiAppearanceSettings />
+      ) : null}
+
+      <AnimatedBackgroundSettings />
+      <CursorEffectsSettings />
+      <StudioExperienceSettings />
 
       <SettingsSection id="appearance-interface" title="Interface">
         <SettingsRow

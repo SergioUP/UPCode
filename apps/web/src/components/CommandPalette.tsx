@@ -73,6 +73,7 @@ import {
   MoonIcon,
   PaletteIcon,
   RotateCcwIcon,
+  RadarIcon,
   SettingsIcon,
   SquarePenIcon,
   SunIcon,
@@ -2220,6 +2221,17 @@ function OpenCommandPaletteDialog(props: {
       },
     });
   }
+
+  actionItems.push({
+    kind: "action",
+    value: "action:intelligence",
+    searchTerms: ["intelligence", "missions", "misiones"],
+    title: "Open Intelligence",
+    icon: <RadarIcon className={ITEM_ICON_CLASS} />,
+    run: async () => {
+      await navigate({ to: "/intelligence" });
+    },
+  });
 
   actionItems.push({
     kind: "action",

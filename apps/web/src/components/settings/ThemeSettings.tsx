@@ -303,6 +303,9 @@ function ThemeLibraryCard({
                     {variantNavigation?.collectionLabel ?? theme.label}
                   </button>
                 </div>
+                {theme.description ? (
+                  <p className="mt-0.5 text-2xs text-muted-foreground">{theme.description}</p>
+                ) : null}
               </div>
               {onEdit || onDuplicate || onDownload || onRemove ? (
                 <div className="flex shrink-0 items-center gap-1">
