@@ -34,6 +34,9 @@ import { ProviderUpdateLaunchNotification } from "../components/ProviderUpdateLa
 import { NightlyMobileBetaNotice } from "../components/NightlyMobileBeta";
 import { LegacyThreadMigrationToast } from "../components/LegacyThreadMigrationToast";
 import { ThreadNotificationCoordinator } from "../components/ThreadNotificationCoordinator";
+import { MissionNotificationCoordinator } from "../components/intelligence/MissionNotificationCoordinator";
+import { CursorEffectsProvider } from "../cursor/CursorEffectsProvider";
+import { StudioBackgroundSlot, StudioVisualSettingsSync } from "../appearance/AmbientBackground";
 import { ReopenClosedViewShortcut } from "../components/ReopenClosedViewShortcut";
 import { ProjectCloneToastCoordinator } from "../components/ProjectCloneToastCoordinator";
 import { PullRequestGuideRunCoordinator } from "../components/pullRequest/guide/PullRequestGuideRunCoordinator";
@@ -238,6 +241,7 @@ function RootRouteView() {
         <EnvironmentThemeSync />
         <GlassAppearanceSync />
         <FontAppearanceSync />
+        <StudioVisualSettingsSync />
         <ProviderAuthCallbackCoordinator />
         <ChatGptWelcomeCoordinator />
         <FirstRunGate
@@ -253,6 +257,9 @@ function RootRouteView() {
           <SshPasswordPromptDialog />
           <SnapShotCoordinator />
           <ThreadNotificationCoordinator />
+          <MissionNotificationCoordinator />
+          <CursorEffectsProvider />
+          <StudioBackgroundSlot scope="global" />
           {isElectron ? <AgentBarCoordinator /> : null}
           <ReopenClosedViewShortcut />
           <ConfirmDialogHost />

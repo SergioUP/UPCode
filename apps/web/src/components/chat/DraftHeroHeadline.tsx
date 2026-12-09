@@ -215,6 +215,7 @@ export function DraftHeroHeadline({
   // holds, such as the browser tabs of the no-project draft.
   const selectProject = (project: (typeof projects)[number], logicalProjectKey: string) => {
     if (!draftId) {
+      void openProjectDraft(scopeProjectRef(project.environmentId, project.id));
       return;
     }
     latestTargetRef.current = {

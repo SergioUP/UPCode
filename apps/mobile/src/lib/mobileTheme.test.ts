@@ -83,7 +83,7 @@ describe("mobile themes", () => {
     for (const appearance of ["light", "dark"] as const) {
       const theme = BUILT_IN_THEMES.find((candidate) => candidate.id === themeId);
       const colors = theme
-        ? getThemeColorsForAppearance(theme, appearance)!
+        ? (getThemeColorsForAppearance(theme, appearance) ?? theme.colors)
         : appearance === "dark"
           ? UPCODE_DARK_THEME_COLORS
           : UPCODE_LIGHT_THEME_COLORS;
@@ -319,8 +319,7 @@ describe("mobile themes", () => {
     "slightly strengthens default %s messages and separates fallback materials",
     (appearance) => {
       const variables = getMobileThemeVariables("upcode", appearance);
-      const desktop =
-        appearance === "dark" ? UPCODE_DARK_THEME_COLORS : UPCODE_LIGHT_THEME_COLORS;
+      const desktop = appearance === "dark" ? UPCODE_DARK_THEME_COLORS : UPCODE_LIGHT_THEME_COLORS;
       const bubbleContrast = contrastRatio(
         variables["--color-user-bubble"],
         variables["--color-screen"],

@@ -3,6 +3,7 @@ import { CircleAlertIcon, CircleCheckIcon } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { getClientSettings } from "~/hooks/useSettings";
+import { recordNotifications } from "~/state/notificationInbox";
 import { pullRequestEnvironment } from "~/state/pullRequests";
 import { useEnvironmentQuery } from "~/state/query";
 import {
@@ -74,6 +75,17 @@ function GuideRunWatcher({ runKey, watch }: { runKey: string; watch: GuideRunWat
 
     const title = failure === null ? "Review guide ready" : "Review guide failed";
     const body = watch.title ?? `${watch.reference.repository} #${watch.reference.number}`;
+    const description = failure === null ? body : `${body}: ${failure}`;
+    recordNotifications([
+      {
+        id: `guide:${runKey}:${watch.since}`,
+        source: "app",
+        level: failure === null ? "success" : "error",
+        title,
+        description,
+        createdAt: Date.now(),
+      },
+    ]);
     const open = () => {
       useGuideRunStore.getState().requestOpen(runKey);
       void navigate({
@@ -98,8 +110,9 @@ function GuideRunWatcher({ runKey, watch }: { runKey: string; watch: GuideRunWat
       const toastId = toastManager.add({
         type: failure === null ? "success" : "error",
         title,
-        description: failure === null ? body : `${body}: ${failure}`,
+        description,
         data: {
+          skipNotificationInbox: true,
           hideCopyButton: true,
           leadingIcon:
             failure === null ? (

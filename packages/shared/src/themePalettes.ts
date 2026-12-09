@@ -1,4 +1,8 @@
 export const BUILT_IN_THEME_IDS = [
+  "shinobi",
+  "obsidian-glass",
+  "nexus",
+  "cyberpunk",
   "upcode-chat",
   "grove",
   "ocean",
@@ -125,6 +129,7 @@ export type ThemeDefinition = Readonly<{
   label: string;
   appearance: ThemeAppearance;
   colors: ThemeColors;
+  description?: string;
   variants?: ThemeVariants;
   /** Groups related imported variants into one library card. */
   collection?: Readonly<{ id: string; label: string }>;
@@ -1375,7 +1380,205 @@ export const ONE_DARK_THEME: ThemeDefinition = {
   },
 };
 
+export const SHINOBI_THEME: ThemeDefinition = {
+  id: "shinobi",
+  label: "Shinobi",
+  description: "Charcoal ink, aged paper and vermilion.",
+  appearance: "dark",
+  colors: {
+    canvas: "oklch(0.153615 0.002715 248.004)",
+    chrome: "oklch(0.153615 0.002715 248.004)",
+    toolbar: "oklch(0.199504 0.002543 247.954)",
+    toolbarForeground: "oklch(0.915987 0.007068 88.646)",
+    toolbarBorder: "oklch(0.331298 0.003292 228.881)",
+    toolbarControl: "oklch(0.237584 0.003568 228.952)",
+    toolbarControlForeground: "oklch(0.915987 0.007068 88.646)",
+    toolbarControlHover: "oklch(0.292493 0.002311 247.904)",
+    surface: "oklch(0.237584 0.003568 228.952)",
+    surfaceRaised: "oklch(0.258646 0.003496 228.931)",
+    surfaceOverlay: "oklch(0.237584 0.003568 228.952)",
+    text: "oklch(0.915987 0.007068 88.646)",
+    textMuted: "oklch(0.712639 0.006138 128.557)",
+    border: "oklch(0.331298 0.003292 228.881)",
+    input: "oklch(0.406899 0.003096 164.943)",
+    focus: "oklch(0.652757 0.09851 28.005)",
+    accent: "oklch(0.495305 0.154315 24.765)",
+    accentForeground: "oklch(0.980151 0.013654 67.667)",
+    secondary: "oklch(0.258646 0.003496 228.931)",
+    secondaryForeground: "oklch(0.915987 0.007068 88.646)",
+    muted: "oklch(0.199504 0.002543 247.954)",
+    mutedForeground: "oklch(0.712639 0.006138 128.557)",
+    placeholder: "oklch(0.664269 0.003715 145.534)",
+    secondaryLabel: "oklch(0.712639 0.006138 128.557)",
+    iconMuted: "oklch(0.664269 0.003715 145.534)",
+    error: "oklch(0.574283 0.137165 26.105)",
+    errorForeground: "oklch(0.780753 0.09406 24.291)",
+    errorSurface: "oklch(0.253534 0.03661 17.165)",
+    warning: "oklch(0.678373 0.050999 85.687)",
+    warningForeground: "oklch(0.837096 0.044906 85.221)",
+    warningSurface: "oklch(0.280478 0.018133 77.889)",
+    update: "oklch(0.678373 0.050999 85.687)",
+    updateForeground: "oklch(0.837096 0.044906 85.221)",
+    updateSurface: "oklch(0.280478 0.018133 77.889)",
+    accentSurface: "oklch(0.267769 0.015291 18.15)",
+    accentSurfaceForeground: "oklch(0.915987 0.007068 88.646)",
+    messageSurface: "oklch(0.237584 0.003568 228.952)",
+    messageForeground: "oklch(0.915987 0.007068 88.646)",
+    messageAction: "oklch(0.495305 0.154315 24.765)",
+    messageActionForeground: "oklch(0.980151 0.013654 67.667)",
+    messageActionHover: "oklch(0.512912 0.151729 24.195)",
+    codeBackground: "oklch(0.181501 0.002604 247.971)",
+    codeForeground: "oklch(0.915987 0.007068 88.646)",
+    searchMatchBackground: "oklch(0.467802 0.053921 89.829)",
+    searchMatchForeground: "oklch(0.980151 0.013654 67.667)",
+    searchMatchActiveBackground: "oklch(0.782613 0.05806 89.227)",
+    searchMatchActiveForeground: "oklch(0.196912 0.006692 78.159)",
+    sidebar: "oklch(0.167703 0.002656 247.986)",
+    sidebarForeground: "oklch(0.915987 0.007068 88.646)",
+    sidebarMutedForeground: "oklch(0.712639 0.006138 128.557)",
+    sidebarControlSurface: "oklch(0.199504 0.002543 247.954)",
+    sidebarRowHover: "oklch(0.237584 0.003568 228.952)",
+    sidebarRowActive: "oklch(0.271604 0.019958 18.457)",
+    sidebarRowSelected: "oklch(0.245714 0.014061 18.152)",
+    sidebarBorder: "oklch(0.331298 0.003292 228.881)",
+    terminalBackground: "oklch(0.167703 0.002656 247.986)",
+    terminalForeground: "oklch(0.915987 0.007068 88.646)",
+    terminalCursor: "oklch(0.837096 0.044906 85.221)",
+    terminalSelection: "oklch(0.354148 0.02734 18.529)",
+    terminalScrollbar: "oklch(0.287438 0.003407 228.908)",
+    terminalScrollbarHover: "oklch(0.406899 0.003096 164.943)",
+  },
+};
+
+function studioDarkColors(input: {
+  canvas: string;
+  chrome: string;
+  surface: string;
+  raised: string;
+  border: string;
+  text: string;
+  muted: string;
+  accent: string;
+  secondary: string;
+  accentSurface: string;
+}): ThemeColors {
+  const { canvas, chrome, surface, raised, border, text, muted, accent, secondary, accentSurface } =
+    input;
+  return {
+    ...SHINOBI_THEME.colors,
+    canvas,
+    chrome,
+    surface,
+    text,
+    border,
+    accent,
+    toolbar: chrome,
+    toolbarForeground: text,
+    toolbarBorder: border,
+    toolbarControl: surface,
+    toolbarControlForeground: text,
+    toolbarControlHover: raised,
+    surfaceRaised: raised,
+    surfaceOverlay: surface,
+    textMuted: muted,
+    input: border,
+    focus: secondary,
+    accentForeground: canvas,
+    secondary: raised,
+    secondaryForeground: text,
+    muted: surface,
+    mutedForeground: muted,
+    placeholder: muted,
+    secondaryLabel: muted,
+    iconMuted: muted,
+    accentSurface,
+    accentSurfaceForeground: text,
+    messageSurface: surface,
+    messageForeground: text,
+    messageAction: accent,
+    messageActionForeground: canvas,
+    messageActionHover: secondary,
+    codeBackground: canvas,
+    codeForeground: text,
+    sidebar: chrome,
+    sidebarForeground: text,
+    sidebarMutedForeground: muted,
+    sidebarControlSurface: surface,
+    sidebarRowHover: surface,
+    sidebarRowActive: accentSurface,
+    sidebarRowSelected: accentSurface,
+    sidebarBorder: border,
+    terminalBackground: canvas,
+    terminalForeground: text,
+    terminalCursor: secondary,
+    terminalSelection: accentSurface,
+    terminalScrollbar: surface,
+    terminalScrollbarHover: border,
+  };
+}
+
+export const OBSIDIAN_GLASS_THEME: ThemeDefinition = {
+  id: "obsidian-glass",
+  label: "Obsidian Glass",
+  appearance: "dark",
+  description: "Cool silver over layered graphite glass.",
+  colors: studioDarkColors({
+    canvas: "oklch(0.140765 0.004386 285.823)",
+    chrome: "oklch(0.179996 0.010198 285.33)",
+    surface: "oklch(0.223677 0.015886 274.047)",
+    raised: "oklch(0.281782 0.021088 269.353)",
+    border: "oklch(0.356764 0.023579 268.625)",
+    text: "oklch(0.958996 0.003989 286.324)",
+    muted: "oklch(0.71366 0.019176 261.325)",
+    accent: "oklch(0.823604 0.031047 260.702)",
+    secondary: "oklch(0.932243 0.01791 261.337)",
+    accentSurface: "oklch(0.299353 0.026214 260.04)",
+  }),
+};
+
+export const NEXUS_THEME: ThemeDefinition = {
+  id: "nexus",
+  label: "Nexus",
+  appearance: "dark",
+  description: "A steel-blue operations console with cyan telemetry.",
+  colors: studioDarkColors({
+    canvas: "oklch(0.148058 0.010129 254.67)",
+    chrome: "oklch(0.197422 0.016889 252.556)",
+    surface: "oklch(0.230594 0.021872 248.799)",
+    raised: "oklch(0.274669 0.028633 246.882)",
+    border: "oklch(0.383278 0.040041 242.268)",
+    text: "oklch(0.922022 0.016067 239.116)",
+    muted: "oklch(0.759724 0.037698 245.754)",
+    accent: "oklch(0.753513 0.138989 232.661)",
+    secondary: "oklch(0.77349 0.14821 169.587)",
+    accentSurface: "oklch(0.307576 0.045763 237.445)",
+  }),
+};
+
+export const CYBERPUNK_THEME: ThemeDefinition = {
+  id: "cyberpunk",
+  label: "Cyberpunk",
+  appearance: "dark",
+  description: "Violet shadows and subdued neon reflected in the rain.",
+  colors: studioDarkColors({
+    canvas: "oklch(0.139686 0.015537 291.329)",
+    chrome: "oklch(0.184164 0.024775 299.267)",
+    surface: "oklch(0.222867 0.031372 298.174)",
+    raised: "oklch(0.266912 0.045506 302.6)",
+    border: "oklch(0.37187 0.051671 306.114)",
+    text: "oklch(0.925479 0.016627 301.204)",
+    muted: "oklch(0.750294 0.04643 305.708)",
+    accent: "oklch(0.708507 0.16582 351.88)",
+    secondary: "oklch(0.797116 0.133888 211.53)",
+    accentSurface: "oklch(0.293728 0.061718 329.518)",
+  }),
+};
+
 export const BUILT_IN_THEMES: ReadonlyArray<ThemeDefinition> = [
+  SHINOBI_THEME,
+  OBSIDIAN_GLASS_THEME,
+  NEXUS_THEME,
+  CYBERPUNK_THEME,
   UPCODE_CHAT_THEME,
   GROVE_THEME,
   OCEAN_THEME,

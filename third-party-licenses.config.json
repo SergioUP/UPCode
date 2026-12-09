@@ -2,6 +2,34 @@
   "customNotices": [
     {
       "bundles": ["assets", "desktop", "web"],
+      "license": "OFL-1.1",
+      "name": "Inter",
+      "noticeFile": "apps/web/public/fonts/inter-OFL.txt",
+      "sourceUrl": "https://github.com/google/fonts/tree/main/ofl/inter"
+    },
+    {
+      "bundles": ["assets", "desktop", "web"],
+      "license": "OFL-1.1",
+      "name": "JetBrains Mono",
+      "noticeFile": "apps/web/public/fonts/jetbrainsmono-OFL.txt",
+      "sourceUrl": "https://github.com/google/fonts/tree/main/ofl/jetbrainsmono"
+    },
+    {
+      "bundles": ["assets", "desktop", "web"],
+      "license": "OFL-1.1",
+      "name": "Rajdhani",
+      "noticeFile": "apps/web/public/fonts/rajdhani-OFL.txt",
+      "sourceUrl": "https://github.com/google/fonts/tree/main/ofl/rajdhani"
+    },
+    {
+      "bundles": ["assets", "desktop", "web"],
+      "license": "OFL-1.1",
+      "name": "Space Grotesk",
+      "noticeFile": "apps/web/public/fonts/spacegrotesk-OFL.txt",
+      "sourceUrl": "https://github.com/google/fonts/tree/main/ofl/spacegrotesk"
+    },
+    {
+      "bundles": ["assets", "desktop", "web"],
       "license": "CC0-1.0",
       "name": "Notification Sound 1 by deadrobotmusic",
       "sourceUrl": "https://freesound.org/people/deadrobotmusic/sounds/750607/",

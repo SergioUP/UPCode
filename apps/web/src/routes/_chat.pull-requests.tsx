@@ -1860,6 +1860,7 @@ function PullRequestsRouteView() {
   );
   const panelToggleControls = (
     <PanelLayoutControls
+      showNotificationCenter
       showTerminalControl={false}
       showThreadPanelControl={false}
       terminalAvailable={false}
@@ -2661,6 +2662,7 @@ function PullRequestsColumn({
           fixed top-right anchor. */}
       <WorkspacePageHeader
         electron={isElectron}
+        showNotifications={false}
         reserveNativeControls={!rightPanelOpen}
         className="relative bg-background"
       >

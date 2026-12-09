@@ -13,6 +13,7 @@ export function isSidebarUtilityPage(pathname: string) {
     pathname === "/pull-requests" ||
     pathname === "/brain" ||
     pathname === "/agents" ||
+    pathname === "/intelligence" ||
     pathname === "/vault" ||
     pathname === "/issues" ||
     pathname === "/azure-repos"

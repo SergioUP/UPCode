@@ -27,6 +27,7 @@ const state = vi.hoisted(() => ({
   ),
   close: vi.fn(),
   navigate: vi.fn(),
+  record: vi.fn(),
   sound: vi.fn(),
   notification: vi.fn(function (_title: string, options: NotificationOptions) {
     return Object.assign(new EventTarget(), { tag: options.tag, close: vi.fn() });
@@ -108,6 +109,7 @@ vi.mock("../hooks/useSettings", () => ({
 vi.mock("../state/environments", () => ({
   useEnvironmentIds: () => ["env-1"],
 }));
+vi.mock("../state/notificationInbox", () => ({ recordNotifications: state.record }));
 vi.mock("../state/shell", () => ({
   environmentShell: { stateValueAtom: vi.fn() },
 }));
@@ -175,6 +177,24 @@ afterEach(async () => {
 });
 
 describe("thread notifications", () => {
+  it("keeps completed threads in the inbox when pop-up and sound alerts are disabled", async () => {
+    state.inApp = false;
+    await render();
+    await complete();
+    await render();
+
+    expect(state.record.mock.calls.flatMap(([entries]) => entries)).toEqual([
+      expect.objectContaining({
+        source: "thread",
+        title: "Thread completed",
+        threadRef: { environmentId: "env-1", threadId: "thread-1" },
+      }),
+    ]);
+    expect(state.add).not.toHaveBeenCalled();
+    expect(state.notification).not.toHaveBeenCalled();
+    expect(state.sound).not.toHaveBeenCalled();
+  });
+
   it.each([true, false])("keeps subagents silent with focus=%s", async (focused) => {
     state.subagent = true;
     state.focused = focused;

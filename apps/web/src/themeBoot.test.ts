@@ -1,4 +1,10 @@
 import { describe, expect, it, vi } from "vite-plus/test";
+import {
+  CYBERPUNK_THEME,
+  NEXUS_THEME,
+  OBSIDIAN_GLASS_THEME,
+  SHINOBI_THEME,
+} from "@upcode/shared/themePalettes";
 
 import indexHtml from "../index.html?raw";
 import {
@@ -19,6 +25,7 @@ import {
   THEME_FOLLOW_SYSTEM_STORAGE_KEY,
   toCanonicalThemeColor,
 } from "./themePalette";
+import { DEFAULT_WEB_THEME } from "./hooks/useTheme";
 
 const THEME_STORAGE_KEY = "upcode:theme";
 // A custom theme that omits chrome falls back to the runtime default, so the
@@ -115,7 +122,7 @@ function runtimeResolvedAppearance(
   invalidateCustomThemes();
   try {
     const raw = storage[THEME_STORAGE_KEY] ?? null;
-    const theme = raw !== null && isKnownThemePreference(raw) ? raw : "system";
+    const theme = raw === null ? DEFAULT_WEB_THEME : isKnownThemePreference(raw) ? raw : "system";
     const followRaw = storage[THEME_FOLLOW_SYSTEM_STORAGE_KEY] ?? null;
     const appearanceRaw = storage[THEME_APPEARANCE_MODE_STORAGE_KEY] ?? null;
     const appearanceMode =
@@ -151,12 +158,26 @@ const CHARCOAL_DARK_ONLY = {
 };
 
 describe("index.html boot script", () => {
+  it.each([OBSIDIAN_GLASS_THEME, NEXUS_THEME, CYBERPUNK_THEME])(
+    "shows the $label palette before React mounts",
+    (theme) => {
+      const boot = runBootScript({
+        storage: { [THEME_STORAGE_KEY]: theme.id },
+        prefersDark: false,
+      });
+      expect(boot.themeId).toBe(theme.id);
+      expect(boot.isDark).toBe(true);
+      expect(boot.bootVariables["--boot-background"]).toBe(theme.colors.canvas);
+      expect(boot.bootVariables["--boot-accent"]).toBe(theme.colors.accent);
+    },
+  );
   const parityCases: ReadonlyArray<{
     name: string;
     storage: Record<string, string>;
     prefersDark: boolean;
   }> = [
     { name: "no stored preference on a dark OS", storage: {}, prefersDark: true },
+    { name: "no stored preference on a light OS", storage: {}, prefersDark: false },
     {
       name: "UPCode Chat follows a dark OS",
       storage: { [THEME_STORAGE_KEY]: "upcode-chat", [THEME_FOLLOW_SYSTEM_STORAGE_KEY]: "true" },
@@ -260,6 +281,11 @@ describe("index.html boot script", () => {
   });
 
   it("marks built-in and custom themes on the document element", () => {
+    const shinobi = runBootScript({ prefersDark: false });
+    expect(shinobi.themeId).toBe("shinobi");
+    expect(shinobi.isDark).toBe(true);
+    expect(shinobi.backgroundColor).toBe(SHINOBI_THEME.colors.chrome);
+
     const chat = runBootScript({
       storage: { [THEME_STORAGE_KEY]: "upcode-chat", [THEME_FOLLOW_SYSTEM_STORAGE_KEY]: "true" },
       prefersDark: true,
@@ -352,13 +378,11 @@ describe("index.html boot script", () => {
       IRIS_THEME,
       REDI_THEME,
       BLUDI_THEME,
+      SHINOBI_THEME,
     ]) {
-      // The boot script resolves every built-in from the half it ships for the
-      // requested mode, so both halves have to exist even when the palette
-      // leads with dark (Redi and Bludi do).
       for (const mode of ["light", "dark"] as const) {
-        const colors = getThemeColorsForMode(theme, mode);
-        expect(colors).not.toBeNull();
+        const requestedColors = getThemeColorsForMode(theme, mode);
+        const colors = requestedColors ?? theme.colors;
         const boot = runBootScript({
           storage: {
             [THEME_STORAGE_KEY]: theme.id,
@@ -367,12 +391,12 @@ describe("index.html boot script", () => {
           prefersDark: mode === "dark",
         });
         expect(boot.themeId).toBe(theme.id);
-        expect(boot.isDark).toBe(mode === "dark");
-        expect(boot.bootVariables["--boot-background"]).toBe(colors!.canvas);
-        expect(boot.bootVariables["--boot-foreground"]).toBe(colors!.text);
-        expect(boot.bootVariables["--boot-accent"]).toBe(colors!.accent);
-        expect(boot.backgroundColor).toBe(colors!.chrome);
-        expect(boot.metaContent).toBe(colors!.chrome);
+        expect(boot.isDark).toBe((requestedColors ? mode : theme.appearance) === "dark");
+        expect(boot.bootVariables["--boot-background"]).toBe(colors.canvas);
+        expect(boot.bootVariables["--boot-foreground"]).toBe(colors.text);
+        expect(boot.bootVariables["--boot-accent"]).toBe(colors.accent);
+        expect(boot.backgroundColor).toBe(colors.chrome);
+        expect(boot.metaContent).toBe(colors.chrome);
       }
     }
   });

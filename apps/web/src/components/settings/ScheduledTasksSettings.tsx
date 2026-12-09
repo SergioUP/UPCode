@@ -15,6 +15,7 @@ import type {
   ModelSelection,
   OrchestrationV2ThreadLaunchWorkspaceStrategy,
   ProjectId,
+  ProjectIconOverride,
   ScheduledTask,
   ScheduledTaskId,
   ScheduledTaskSchedule,
@@ -58,9 +59,19 @@ import { useEnvironmentQuery } from "../../state/query";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { WorktreeBaseBranchPicker } from "../WorktreeBaseBranchPicker";
+import { IntelligenceDashboard } from "../intelligence/IntelligenceDashboard";
+import { MissionGlyph } from "../intelligence/MissionGlyph";
+import { MissionTemplateGrid } from "../intelligence/MissionTemplateGrid";
+import {
+  CUSTOM_MISSION_TEMPLATE,
+  missionTemplateDraft,
+  type MissionTemplate,
+} from "../intelligence/missionTemplates";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { AuthOrchestrationOperateScope } from "@upcode/contracts";
-import { readEnvironmentScope } from "~/state/session";
+import { readEnvironmentScope, useEnvironmentsWithScope } from "~/state/session";
+import { cn } from "../../lib/utils";
+import { ProjectIconPickerDialog } from "./ProjectIconPickerDialog";
 import { useSettingsScope } from "./SettingsScopeContext";
 import {
   WEBHOOK_SIGNATURE_DEFAULTS,
@@ -77,6 +88,7 @@ import { Menu, MenuTrigger, MenuPopup, MenuItem, MenuSeparator } from "../ui/men
 import { ToggleGroup, Toggle } from "../ui/toggle-group";
 import { Empty, EmptyHeader, EmptyTitle, EmptyDescription, EmptyMedia } from "../ui/empty";
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
+import { runtimeModeConfig, runtimeModeOptions } from "../chat/runtimeModeConfig";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import {
@@ -137,6 +149,12 @@ const EMPTY_DRAFT: DraftState = {
   signatureSecret: "",
   maxDeliveryAgeMinutes: "",
 };
+
+const NO_ENVIRONMENTS: readonly EnvironmentPresentation[] = [];
+
+function supportsIntelligence(environment: EnvironmentPresentation) {
+  return environment.serverConfig?.environment.capabilities.intelligenceMissions === true;
+}
 
 /** Labelled field: a caption sitting above its control. */
 function Field({
@@ -235,83 +253,143 @@ function statusVariant(status: ScheduledTask["lastRunStatus"]) {
   return "outline";
 }
 
+const MISSION_DISPATCH_LABELS = {
+  never: "Never dispatched",
+  running: "Dispatching",
+  succeeded: "Dispatched",
+  failed: "Dispatch failed",
+} satisfies Record<ScheduledTask["lastRunStatus"], string>;
+
 export function ScheduledTasksSettings(target: {
   readonly environmentId?: EnvironmentId;
   readonly taskId?: ScheduledTaskId | undefined;
+  readonly missionMode?: boolean;
+  readonly newMission?: boolean;
+  readonly onNewMissionHandled?: () => void;
 }) {
   const { scope, environments, connectedEnvironments, environment } = useSettingsScope();
+  const { missionMode = false, newMission, onNewMissionHandled } = target;
   const [editor, setEditor] = useState<{
     environmentId: EnvironmentId;
     task: ScheduledTask | null;
+    template?: MissionTemplate;
   } | null>(null);
   const openForEdit = useCallback((environmentId: EnvironmentId, task: ScheduledTask) => {
     setEditor({ environmentId, task });
   }, []);
-  const defaultEnvironment = environment ?? connectedEnvironments[0];
+  const missionEnvironmentIds = useEnvironmentsWithScope(
+    missionMode ? connectedEnvironments : NO_ENVIRONMENTS,
+    AuthOrchestrationOperateScope,
+  );
+  const defaultEnvironment = missionMode
+    ? connectedEnvironments.find(
+        (entry) => supportsIntelligence(entry) && missionEnvironmentIds.has(entry.environmentId),
+      )
+    : (environment ?? connectedEnvironments[0]);
   const canCreate = useAtomValue(
     serverEnvironment.upsertScheduledTask.permissionAtom(defaultEnvironment?.environmentId ?? null),
   );
+  const create = useCallback(
+    (template?: MissionTemplate) => {
+      if (defaultEnvironment && canCreate) {
+        setEditor({
+          environmentId: defaultEnvironment.environmentId,
+          task: null,
+          ...(template ? { template } : {}),
+        });
+      }
+    },
+    [canCreate, defaultEnvironment],
+  );
+  const activeEditor: typeof editor =
+    editor ??
+    (newMission && canCreate && defaultEnvironment
+      ? { environmentId: defaultEnvironment.environmentId, task: null }
+      : null);
+  const sections = (
+    <>
+      {scope.kind === "unavailable" ? (
+        <SettingsSection title="Unavailable selection">
+          <SettingsRow title={scope.message} />
+        </SettingsSection>
+      ) : environments.length === 0 ? (
+        <Empty>
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <Clock3Icon />
+            </EmptyMedia>
+            <EmptyTitle>No environments available</EmptyTitle>
+            <EmptyDescription>
+              {missionMode
+                ? "Connect an environment to manage Intelligence missions."
+                : "Connect an environment to manage scheduled tasks."}
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      ) : (
+        <div className={missionMode ? "space-y-3" : "space-y-8"}>
+          {environments.map((entry) => (
+            <ScheduledTaskEnvironmentSection
+              key={`${entry.environmentId}:${target.taskId ?? ""}`}
+              environment={entry}
+              missionMode={missionMode}
+              showEnvironmentHeading={environments.length > 1}
+              taskId={
+                (target.environmentId ?? defaultEnvironment?.environmentId) === entry.environmentId
+                  ? target.taskId
+                  : undefined
+              }
+              onEdit={openForEdit}
+            />
+          ))}
+        </div>
+      )}
+    </>
+  );
+  const editorDialog = activeEditor ? (
+    <ScheduledTaskEditorDialog
+      key={`${activeEditor.environmentId}:${activeEditor.task?.id ?? "new"}`}
+      initialEnvironmentId={activeEditor.environmentId}
+      task={activeEditor.task}
+      initialTemplate={activeEditor.template}
+      missionEnvironments={
+        missionMode
+          ? connectedEnvironments.filter(
+              (entry) =>
+                supportsIntelligence(entry) && missionEnvironmentIds.has(entry.environmentId),
+            )
+          : undefined
+      }
+      onClose={() => {
+        if (newMission) onNewMissionHandled?.();
+        setEditor(null);
+      }}
+    />
+  ) : null;
+  if (missionMode) {
+    return (
+      <>
+        <IntelligenceDashboard canCreate={canCreate} onCreate={create}>
+          {sections}
+        </IntelligenceDashboard>
+        {editorDialog}
+      </>
+    );
+  }
   return (
     <SettingsPageContainer>
       <SettingsSection
         title="Scheduled tasks"
         variant="plain"
         headerAction={
-          <Button
-            size="xs"
-            variant="ghost-muted"
-            disabled={!defaultEnvironment || !canCreate}
-            onClick={() =>
-              defaultEnvironment &&
-              setEditor({ environmentId: defaultEnvironment.environmentId, task: null })
-            }
-          >
-            <PlusIcon className="size-3" />
-            New task
+          <Button size="xs" variant="ghost-muted" disabled={!canCreate} onClick={() => create()}>
+            <PlusIcon className="size-3" /> New task
           </Button>
         }
       >
-        {scope.kind === "unavailable" ? (
-          <SettingsSection title="Unavailable selection">
-            <SettingsRow title={scope.message} />
-          </SettingsSection>
-        ) : environments.length === 0 ? (
-          <Empty>
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <Clock3Icon />
-              </EmptyMedia>
-              <EmptyTitle>No environments available</EmptyTitle>
-              <EmptyDescription>Connect an environment to manage scheduled tasks.</EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        ) : (
-          <div className="space-y-8">
-            {environments.map((entry) => (
-              <ScheduledTaskEnvironmentSection
-                key={`${entry.environmentId}:${target.taskId ?? ""}`}
-                environment={entry}
-                showEnvironmentHeading={environments.length > 1}
-                taskId={
-                  (target.environmentId ?? defaultEnvironment?.environmentId) ===
-                  entry.environmentId
-                    ? target.taskId
-                    : undefined
-                }
-                onEdit={openForEdit}
-              />
-            ))}
-          </div>
-        )}
+        {sections}
       </SettingsSection>
-      {editor ? (
-        <ScheduledTaskEditorDialog
-          key={`${editor.environmentId}:${editor.task?.id ?? "new"}`}
-          initialEnvironmentId={editor.environmentId}
-          task={editor.task}
-          onClose={() => setEditor(null)}
-        />
-      ) : null}
+      {editorDialog}
     </SettingsPageContainer>
   );
 }
@@ -320,26 +398,31 @@ function ScheduledTaskEnvironmentSection({
   environment,
   showEnvironmentHeading,
   taskId,
+  missionMode,
   onEdit,
 }: {
   readonly environment: EnvironmentPresentation;
   readonly showEnvironmentHeading: boolean;
   readonly taskId?: ScheduledTaskId | undefined;
+  readonly missionMode: boolean;
   readonly onEdit: (environmentId: EnvironmentId, task: ScheduledTask) => void;
 }) {
   const { scope } = useSettingsScope();
   const connected =
     environment.connection.phase === "connected" && environment.serverConfig !== null;
+  const supported = !missionMode || supportsIntelligence(environment);
   const tasksQuery = useEnvironmentQuery(
-    connected
+    connected && supported
       ? serverEnvironment.scheduledTasksLive({
           environmentId: environment.environmentId,
           input: {},
         })
       : null,
   );
-  const tasks = tasksQuery.data?.tasks.filter((task) =>
-    matchesScheduledTaskScope(scope, environment.environmentId, task.projectId),
+  const tasks = tasksQuery.data?.tasks.filter(
+    (task) =>
+      (!missionMode || task.intelligenceMission === true) &&
+      matchesScheduledTaskScope(scope, environment.environmentId, task.projectId),
   );
   const linkedTask = tasks?.find((task) => task.id === taskId);
   const openedLink = useRef(false);
@@ -360,16 +443,28 @@ function ScheduledTaskEnvironmentSection({
           className="size-3.5"
         />
       }
+      variant={missionMode ? "plain" : "grouped"}
     >
       {!connected ? (
         <SettingsRow
           title="Environment disconnected"
-          description={`Reconnect ${environment.label} to view its scheduled tasks.`}
+          description={`Reconnect ${environment.label} to view its ${missionMode ? "missions" : "scheduled tasks"}.`}
+        />
+      ) : !supported ? (
+        <SettingsRow
+          title="Intelligence unavailable"
+          description="Update this environment to create and run missions."
         />
       ) : tasksQuery.error ? (
-        <SettingsRow title="Could not load scheduled tasks" description={tasksQuery.error} />
+        <SettingsRow
+          title={missionMode ? "Could not load missions" : "Could not load scheduled tasks"}
+          description={tasksQuery.error}
+        />
       ) : !tasks ? (
-        <SettingsRow title="Loading scheduled tasks…" role="status" />
+        <SettingsRow
+          title={missionMode ? "Loading missions…" : "Loading scheduled tasks…"}
+          role="status"
+        />
       ) : (
         <>
           {taskId && !linkedTask ? (
@@ -381,8 +476,13 @@ function ScheduledTaskEnvironmentSection({
           ) : null}
           {tasks.length === 0 ? (
             <SettingsRow
-              title="No scheduled tasks"
-              description="No tasks match this environment and project selection."
+              className={missionMode ? "rounded-xl border border-border bg-card/35" : undefined}
+              title={missionMode ? "No missions yet" : "No scheduled tasks"}
+              description={
+                missionMode
+                  ? "Create a mission to run an agent on a schedule."
+                  : "No tasks match this environment and project selection."
+              }
             />
           ) : (
             tasks.map((task) => (
@@ -390,6 +490,12 @@ function ScheduledTaskEnvironmentSection({
                 key={task.id}
                 environmentId={environment.environmentId}
                 task={task}
+                missionMode={missionMode}
+                modelLabel={
+                  environment.serverConfig?.providers.find(
+                    (provider) => provider.instanceId === task.modelSelection.instanceId,
+                  )?.displayName ?? task.modelSelection.instanceId
+                }
                 onEdit={() => onEdit(environment.environmentId, task)}
               />
             ))
@@ -404,10 +510,14 @@ function ScheduledTaskRow({
   environmentId,
   task,
   onEdit,
+  missionMode,
+  modelLabel,
 }: {
   readonly environmentId: EnvironmentId;
   readonly task: ScheduledTask;
   readonly onEdit: () => void;
+  readonly missionMode: boolean;
+  readonly modelLabel: string;
 }) {
   const canOperate = useAtomValue(
     serverEnvironment.upsertScheduledTask.permissionAtom(environmentId),
@@ -438,7 +548,7 @@ function ScheduledTaskRow({
       toastManager.add(
         stackedThreadToast({
           type: "error",
-          title: "Could not update scheduled task",
+          title: missionMode ? "Could not update mission" : "Could not update scheduled task",
           description: String(squashAtomCommandFailure(result)),
         }),
       );
@@ -446,7 +556,20 @@ function ScheduledTaskRow({
   };
   return (
     <SettingsRow
-      title={task.title}
+      className={missionMode ? "rounded-xl border border-border bg-card/60" : undefined}
+      title={
+        missionMode ? (
+          <span className="flex items-center gap-2">
+            <MissionGlyph icon={task.missionIcon} />
+            <span className="min-w-0 [overflow-wrap:anywhere]">{task.title}</span>
+            <Badge variant={task.enabled ? "success" : "outline"}>
+              {task.enabled ? "Active" : "Paused"}
+            </Badge>
+          </span>
+        ) : (
+          task.title
+        )
+      }
       description={<span className="line-clamp-2">{task.prompt}</span>}
       status={
         <div className="flex flex-wrap items-center gap-2">
@@ -460,8 +583,29 @@ function ScheduledTaskRow({
                   ? `Next run ${relativeLabel(task.nextRunAt)}`
                   : "Not scheduled"}
           </span>
+          {missionMode ? (
+            <>
+              <span>
+                {modelLabel} · {task.modelSelection.model}
+              </span>
+              <span>
+                {task.lastRunAt ? `Last activity ${relativeLabel(task.lastRunAt)}` : "No runs yet"}
+              </span>
+            </>
+          ) : null}
           {task.lastRunStatus !== "never" ? (
-            <Badge variant={statusVariant(task.lastRunStatus)}>{task.lastRunStatus}</Badge>
+            <Badge variant={statusVariant(task.lastRunStatus)}>
+              {missionMode ? MISSION_DISPATCH_LABELS[task.lastRunStatus] : task.lastRunStatus}
+            </Badge>
+          ) : null}
+          {missionMode && task.lastDispatchThreadId ? (
+            <Link
+              className="font-medium text-foreground underline-offset-4 hover:underline"
+              to="/$environmentId/$threadId"
+              params={{ environmentId, threadId: task.lastDispatchThreadId }}
+            >
+              Open latest thread
+            </Link>
           ) : null}
           {task.lastRunError ? <span className="text-destructive">{task.lastRunError}</span> : null}
         </div>
@@ -770,18 +914,29 @@ function WebhookDeliveryMode({ environmentId }: { readonly environmentId: Enviro
 
 function ScheduledTaskEditorDialog({
   initialEnvironmentId,
+  initialTemplate,
   task,
   onClose,
+  missionEnvironments,
 }: {
   readonly initialEnvironmentId: EnvironmentId;
+  readonly initialTemplate?: MissionTemplate | undefined;
   readonly task: ScheduledTask | null;
   readonly onClose: () => void;
+  readonly missionEnvironments?: readonly EnvironmentPresentation[] | undefined;
 }) {
   const { scope, connectedEnvironments } = useSettingsScope();
   const [environmentId, setEnvironmentId] = useState(initialEnvironmentId);
   const environment = useEnvironment(environmentId);
+  const missionMode = missionEnvironments !== undefined;
+  const canSaveMissionIcon =
+    missionMode &&
+    environment?.serverConfig?.environment.capabilities.intelligenceMissionIcons === true;
   const connected =
-    environment?.connection.phase === "connected" && environment.serverConfig !== null;
+    environment?.connection.phase === "connected" &&
+    environment.serverConfig !== null &&
+    (!missionMode || supportsIntelligence(environment));
+  const selectableEnvironments = missionEnvironments ?? connectedEnvironments;
   const tasksQuery = useEnvironmentQuery(
     connected ? serverEnvironment.scheduledTasksLive({ environmentId, input: {} }) : null,
   );
@@ -804,8 +959,34 @@ function ScheduledTaskEditorDialog({
   const upsertTask = useAtomCommand(serverEnvironment.upsertScheduledTask, {
     label: "scheduled task upsert",
   });
+  const [template, setTemplate] = useState(initialTemplate ?? CUSTOM_MISSION_TEMPLATE);
+  const [showTemplates, setShowTemplates] = useState(
+    task === null && initialTemplate === undefined,
+  );
+  const [missionIcon, setMissionIcon] = useState<ProjectIconOverride>(
+    () =>
+      task?.missionIcon ?? {
+        kind: "lucide",
+        name: template.id === "custom" ? "radar" : template.icon,
+        color: template.color,
+      },
+  );
+  const [iconPickerOpen, setIconPickerOpen] = useState(false);
   const [draft, setDraft] = useState<DraftState>(() =>
-    task ? taskToDraft(task) : { ...EMPTY_DRAFT, projectId: projects[0]?.id ?? "" },
+    task
+      ? taskToDraft(task)
+      : {
+          ...EMPTY_DRAFT,
+          projectId: projects[0]?.id ?? "",
+          ...(missionMode
+            ? {
+                enabled: false,
+                workspaceMode: "root",
+                runtimeMode: "approval-required",
+                ...missionTemplateDraft(template),
+              }
+            : {}),
+        },
   );
   const [saving, setSaving] = useState(false);
   const submissionPending = useRef(false);
@@ -840,12 +1021,26 @@ function ScheduledTaskEditorDialog({
   const draftSelection = draft.modelKey ? splitModelKey(draft.modelKey) : null;
   const activeSelection =
     draftSelection &&
-    instanceEntries.some((entry) => entry.instanceId === draftSelection.instanceId && entry.enabled)
+    (missionMode ||
+      instanceEntries.some(
+        (entry) => entry.instanceId === draftSelection.instanceId && entry.enabled,
+      ))
       ? draftSelection
       : scheduledTaskDefaultModel(settings, selectedProject ?? null, instanceEntries);
   const activeInstanceId =
     activeSelection?.instanceId ?? firstInstance?.instanceId ?? ("" as ProviderInstanceId);
   const activeModel = activeSelection?.model ?? "";
+  const selectedProvider = instanceEntries.find(
+    (entry) => entry.instanceId === activeSelection?.instanceId,
+  );
+  const supportedRuntimeModes = selectedProvider?.snapshot.supportedRuntimeModes;
+  const compatibleRuntimeModes = supportedRuntimeModes?.length
+    ? runtimeModeOptions.filter((mode) => supportedRuntimeModes.includes(mode))
+    : runtimeModeOptions;
+  const runtimeMode =
+    missionMode && !draft.threadId && !compatibleRuntimeModes.includes(draft.runtimeMode)
+      ? (compatibleRuntimeModes[0] ?? draft.runtimeMode)
+      : draft.runtimeMode;
   const modelOptionsByInstance = useMemo(
     () => getCustomModelOptionsByInstance(settings, providers, activeInstanceId, activeModel),
     [settings, providers, activeInstanceId, activeModel],
@@ -878,7 +1073,14 @@ function ScheduledTaskEditorDialog({
       !projects.some((project) => project.id === selectedProjectId) ||
       selection === null
     ) {
-      reportFailure("Scheduled task is incomplete", "Add a title, prompt, project, and model.");
+      reportFailure(
+        missionMode ? "Mission is incomplete" : "Scheduled task is incomplete",
+        "Add a title, prompt, project, and model.",
+      );
+      return;
+    }
+    if (missionMode && !selectedProvider?.enabled) {
+      reportFailure("Provider is disabled", "Select an enabled provider for this project.");
       return;
     }
     const schedule = scheduleFromDraft(draft);
@@ -930,6 +1132,8 @@ function ScheduledTaskEditorDialog({
             };
     const input: ScheduledTaskUpsertInput = {
       ...(draft.editingId ? { id: draft.editingId as ScheduledTaskId, requireExisting: true } : {}),
+      ...(missionMode && !draft.editingId ? { intelligenceMission: true } : {}),
+      ...(canSaveMissionIcon ? { missionIcon } : {}),
       title: draft.title.trim(),
       prompt: draft.prompt.trim(),
       enabled: draft.enabled,
@@ -938,7 +1142,7 @@ function ScheduledTaskEditorDialog({
       threadId: draft.threadId ? (draft.threadId as ThreadId) : null,
       workspaceStrategy,
       modelSelection,
-      runtimeMode: draft.runtimeMode,
+      runtimeMode,
       interactionMode: draft.interactionMode,
       creationSource: "web",
     };
@@ -950,12 +1154,42 @@ function ScheduledTaskEditorDialog({
     if (result._tag === "Failure") {
       submissionPending.current = false;
       if (!isAtomCommandInterrupted(result)) {
-        reportFailure("Could not save scheduled task", squashAtomCommandFailure(result));
+        reportFailure(
+          missionMode ? "Could not save mission" : "Could not save scheduled task",
+          squashAtomCommandFailure(result),
+        );
       }
       return;
     }
     onClose();
   };
+
+  const nameField = (
+    <Field label="Name" htmlFor="scheduled-task-title">
+      <Input
+        id="scheduled-task-title"
+        placeholder={
+          missionMode ? "e.g. Review blocked pull requests" : "e.g. Check for Sentry issues"
+        }
+        value={draft.title}
+        onChange={(event) => setDraft((current) => ({ ...current, title: event.target.value }))}
+      />
+    </Field>
+  );
+  const promptField = (
+    <Field label={missionMode ? "Instructions" : "Prompt"} htmlFor="scheduled-task-prompt">
+      <Textarea
+        id="scheduled-task-prompt"
+        className={cn("max-h-64 overflow-y-auto", missionMode && "min-h-36")}
+        placeholder="What should the agent do each time this runs?"
+        value={draft.prompt}
+        onChange={(event) => setDraft((current) => ({ ...current, prompt: event.target.value }))}
+      />
+    </Field>
+  );
+  const editorCard = missionMode
+    ? "min-w-0 space-y-4 rounded-xl border border-border bg-card/50 p-4"
+    : "contents";
 
   return (
     <Dialog
@@ -964,191 +1198,280 @@ function ScheduledTaskEditorDialog({
         if (!open && !saving) onClose();
       }}
     >
-      <DialogPopup className="max-w-xl">
+      <DialogPopup className={missionMode ? "w-full sm:max-w-4xl" : "max-w-xl"}>
         <DialogHeader>
-          <DialogTitle>{draft.editingId ? "Edit task" : "New task"}</DialogTitle>
+          {missionMode ? (
+            <MissionGlyph icon={missionIcon} className="size-10 [&>svg]:size-5" />
+          ) : null}
+          <DialogTitle>
+            {draft.editingId
+              ? missionMode
+                ? "Edit mission"
+                : "Edit task"
+              : missionMode
+                ? "New mission"
+                : "New task"}
+          </DialogTitle>
           <DialogDescription>
-            Run a prompt automatically — on an interval, at a fixed time, or when a webhook is
-            called.
+            {missionMode
+              ? "Schedule an agent in a project using its configured provider, tools, and connections."
+              : "Run a prompt automatically on an interval, at a fixed time, or when a webhook is called."}
           </DialogDescription>
         </DialogHeader>
 
         <DialogPanel>
-          <fieldset disabled={saving} className="space-y-5">
+          <fieldset disabled={saving} className="min-w-0 space-y-4">
             {!connected ? (
               <p className="text-sm text-destructive">Reconnect this environment before saving.</p>
             ) : null}
-            <Field label="Runs on" htmlFor="scheduled-task-environment">
-              <Select
-                value={environmentId}
-                disabled={task !== null || saving}
-                onValueChange={(id) => {
-                  const next = connectedEnvironments.find((entry) => entry.environmentId === id);
-                  if (!next) return;
-                  setEnvironmentId(next.environmentId);
-                  setDraft((current) => ({
-                    ...current,
-                    projectId: "",
-                    modelKey: "",
-                    baseModelSelection: null,
-                    baseRef: "main",
-                    startFromOrigin: true,
-                    existingWorktreePath: "",
-                  }));
-                }}
-              >
-                <SelectTrigger id="scheduled-task-environment" size="sm">
-                  <SelectValue>
-                    <span className="flex items-center gap-2">
-                      <EnvironmentMachineIcon
-                        kind={resolveEnvironmentMachineKind(environment?.serverConfig ?? null)}
-                        className="size-4"
-                      />
-                      {environment?.label ?? "Unavailable environment"}
-                    </span>
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectPopup>
-                  {connectedEnvironments.map((entry) => (
-                    <SelectItem key={entry.environmentId} value={entry.environmentId}>
-                      <EnvironmentMachineIcon
-                        kind={resolveEnvironmentMachineKind(entry.serverConfig)}
-                        className="size-4"
-                      />
-                      {entry.label}
-                    </SelectItem>
-                  ))}
-                </SelectPopup>
-              </Select>
-            </Field>
-            {tasksQuery.error ? (
-              <p className="text-sm text-destructive" role="status">
-                {tasksQuery.error}
-              </p>
+            {missionMode && !task ? (
+              <section className={editorCard}>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-semibold">Template</h3>
+                    <p className="text-xs text-muted-foreground">
+                      {template.label} · {template.description}
+                    </p>
+                  </div>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    aria-expanded={showTemplates}
+                    onClick={() => setShowTemplates(!showTemplates)}
+                  >
+                    {showTemplates ? "Hide templates" : "Change template"}
+                  </Button>
+                </div>
+                {showTemplates ? (
+                  <MissionTemplateGrid
+                    compact
+                    selected={template.id}
+                    onSelect={(next) => {
+                      setShowTemplates(false);
+                      if (next.id === template.id) return;
+                      setTemplate(next);
+                      setMissionIcon({
+                        kind: "lucide",
+                        name: next.id === "custom" ? "radar" : next.icon,
+                        color: next.color,
+                      });
+                      setDraft((current) => ({ ...current, ...missionTemplateDraft(next) }));
+                    }}
+                  />
+                ) : null}
+              </section>
             ) : null}
-            {editingTaskMissing ? (
-              <p className="text-xs text-destructive" role="status">
-                This scheduled task no longer exists.
-              </p>
-            ) : null}
-            <Field label="Name" htmlFor="scheduled-task-title">
-              <Input
-                id="scheduled-task-title"
-                placeholder="e.g. Check for Sentry issues"
-                value={draft.title}
-                onChange={(event) =>
-                  setDraft((current) => ({ ...current, title: event.target.value }))
-                }
-              />
-            </Field>
+            <div className={missionMode ? "grid items-start gap-4 md:grid-cols-2" : "contents"}>
+              {missionMode ? (
+                <section className={editorCard}>
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold">Mission details</h3>
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      disabled={!canSaveMissionIcon}
+                      title={
+                        canSaveMissionIcon
+                          ? undefined
+                          : "Update this environment to save mission icons."
+                      }
+                      onClick={() => setIconPickerOpen(true)}
+                    >
+                      <MissionGlyph icon={missionIcon} className="size-4 border-0 [&>svg]:size-3" />
+                      Icon & color
+                    </Button>
+                  </div>
+                  {nameField}
+                  {promptField}
+                </section>
+              ) : null}
+              <section className={editorCard}>
+                {missionMode ? <h3 className="text-sm font-semibold">Execution</h3> : null}
+                <Field label="Runs on" htmlFor="scheduled-task-environment">
+                  <Select
+                    value={environmentId}
+                    disabled={task !== null || saving}
+                    onValueChange={(id) => {
+                      const next = selectableEnvironments.find(
+                        (entry) => entry.environmentId === id,
+                      );
+                      if (!next) return;
+                      setEnvironmentId(next.environmentId);
+                      setDraft((current) => ({
+                        ...current,
+                        projectId: "",
+                        modelKey: "",
+                        baseModelSelection: null,
+                        baseRef: "main",
+                        startFromOrigin: true,
+                        existingWorktreePath: "",
+                      }));
+                    }}
+                  >
+                    <SelectTrigger id="scheduled-task-environment" size="sm">
+                      <SelectValue>
+                        <span className="flex items-center gap-2">
+                          <EnvironmentMachineIcon
+                            kind={resolveEnvironmentMachineKind(environment?.serverConfig ?? null)}
+                            className="size-4"
+                          />
+                          {environment?.label ?? "Unavailable environment"}
+                        </span>
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectPopup>
+                      {selectableEnvironments.map((entry) => (
+                        <SelectItem key={entry.environmentId} value={entry.environmentId}>
+                          <EnvironmentMachineIcon
+                            kind={resolveEnvironmentMachineKind(entry.serverConfig)}
+                            className="size-4"
+                          />
+                          {entry.label}
+                        </SelectItem>
+                      ))}
+                    </SelectPopup>
+                  </Select>
+                </Field>
+                {tasksQuery.error ? (
+                  <p className="text-sm text-destructive" role="status">
+                    {tasksQuery.error}
+                  </p>
+                ) : null}
+                {editingTaskMissing ? (
+                  <p className="text-xs text-destructive" role="status">
+                    {missionMode
+                      ? "This mission no longer exists."
+                      : "This scheduled task no longer exists."}
+                  </p>
+                ) : null}
+                {!missionMode ? nameField : null}
 
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Project" htmlFor="scheduled-task-project">
-                <Select
-                  value={selectedProjectId}
-                  onValueChange={(projectId) =>
-                    setDraft((current) => ({ ...current, projectId: projectId ?? "" }))
-                  }
-                >
-                  <SelectTrigger size="sm" id="scheduled-task-project">
-                    <SelectValue placeholder="Select a project">
-                      {selectedProject?.title}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectPopup>
-                    {projects.map((project) => (
-                      <SelectItem key={project.id} value={project.id}>
-                        {project.title}
-                      </SelectItem>
-                    ))}
-                  </SelectPopup>
-                </Select>
-              </Field>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label="Project" htmlFor="scheduled-task-project">
+                    <Select
+                      value={selectedProjectId}
+                      onValueChange={(projectId) =>
+                        setDraft((current) => ({ ...current, projectId: projectId ?? "" }))
+                      }
+                    >
+                      <SelectTrigger size="sm" id="scheduled-task-project">
+                        <SelectValue placeholder="Select a project">
+                          {selectedProject?.title}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectPopup>
+                        {projects.map((project) => (
+                          <SelectItem key={project.id} value={project.id}>
+                            {project.title}
+                          </SelectItem>
+                        ))}
+                      </SelectPopup>
+                    </Select>
+                  </Field>
 
-              <Field label="Workspace" htmlFor="scheduled-task-workspace">
-                <Select
-                  value={draft.workspaceMode}
-                  onValueChange={(value) =>
-                    setDraft((current) => ({ ...current, workspaceMode: value as WorkspaceMode }))
-                  }
-                >
-                  <SelectTrigger size="sm" id="scheduled-task-workspace">
-                    <SelectValue>{WORKSPACE_MODE_LABELS[draft.workspaceMode]}</SelectValue>
-                  </SelectTrigger>
-                  <SelectPopup>
-                    <SelectItem value="worktree">Create a new worktree</SelectItem>
-                    <SelectItem value="root">Use the project checkout</SelectItem>
-                    <SelectItem value="existing_worktree">Use a specific checkout</SelectItem>
-                  </SelectPopup>
-                </Select>
-              </Field>
+                  <Field label="Workspace" htmlFor="scheduled-task-workspace">
+                    <Select
+                      value={draft.workspaceMode}
+                      onValueChange={(value) =>
+                        setDraft((current) => ({
+                          ...current,
+                          workspaceMode: value as WorkspaceMode,
+                        }))
+                      }
+                    >
+                      <SelectTrigger size="sm" id="scheduled-task-workspace">
+                        <SelectValue>{WORKSPACE_MODE_LABELS[draft.workspaceMode]}</SelectValue>
+                      </SelectTrigger>
+                      <SelectPopup>
+                        <SelectItem value="worktree">Create a new worktree</SelectItem>
+                        <SelectItem value="root">Use the project checkout</SelectItem>
+                        <SelectItem value="existing_worktree">Use a specific checkout</SelectItem>
+                      </SelectPopup>
+                    </Select>
+                  </Field>
+                </div>
+
+                {draft.workspaceMode === "worktree" ? (
+                  <Field label="Base branch" htmlFor="scheduled-task-base-ref">
+                    <WorktreeBaseBranchPicker
+                      key={`${environmentId}:${selectedProjectId}`}
+                      id="scheduled-task-base-ref"
+                      environmentId={environmentId}
+                      cwd={selectedProject?.workspaceRoot ?? null}
+                      value={draft.baseRef}
+                      onValueChange={(baseRef) => setDraft((current) => ({ ...current, baseRef }))}
+                      startFromOrigin={draft.startFromOrigin}
+                      onStartFromOriginChange={(startFromOrigin) =>
+                        setDraft((current) => ({ ...current, startFromOrigin }))
+                      }
+                      disabled={saving || !connected}
+                    />
+                  </Field>
+                ) : null}
+                {draft.workspaceMode === "existing_worktree" ? (
+                  <Field label="Checkout path" htmlFor="scheduled-task-checkout">
+                    <Input
+                      id="scheduled-task-checkout"
+                      value={draft.existingWorktreePath}
+                      placeholder="/path/to/checkout"
+                      onChange={(event) =>
+                        setDraft((current) => ({
+                          ...current,
+                          existingWorktreePath: event.target.value,
+                        }))
+                      }
+                    />
+                  </Field>
+                ) : null}
+
+                {!missionMode ? promptField : null}
+
+                {missionMode && !draft.threadId ? (
+                  <Field label="Permissions" htmlFor="mission-permissions">
+                    <Select
+                      value={runtimeMode}
+                      onValueChange={(mode) => {
+                        if (mode) setDraft((current) => ({ ...current, runtimeMode: mode }));
+                      }}
+                    >
+                      <SelectTrigger id="mission-permissions" size="sm">
+                        <SelectValue>{runtimeModeConfig[runtimeMode].label}</SelectValue>
+                      </SelectTrigger>
+                      <SelectPopup>
+                        {compatibleRuntimeModes.map((mode) => (
+                          <SelectItem key={mode} value={mode}>
+                            {runtimeModeConfig[mode].label}
+                          </SelectItem>
+                        ))}
+                      </SelectPopup>
+                    </Select>
+                    <p className="text-xs text-muted-foreground">
+                      {runtimeModeConfig[runtimeMode].description}
+                    </p>
+                  </Field>
+                ) : null}
+
+                <Field label="Model">
+                  <div>
+                    <ProviderModelPicker
+                      environmentId={environmentId}
+                      disabled={saving || !connected}
+                      activeInstanceId={activeInstanceId}
+                      model={activeModel}
+                      lockedProvider={null}
+                      instanceEntries={instanceEntries}
+                      modelOptionsByInstance={modelOptionsByInstance}
+                      isComposerOwned={false}
+                      triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+                      onInstanceModelChange={(instanceId, model) =>
+                        setDraft((current) => ({ ...current, modelKey: `${instanceId}:${model}` }))
+                      }
+                    />
+                  </div>
+                </Field>
+              </section>
             </div>
-
-            {draft.workspaceMode === "worktree" ? (
-              <Field label="Base branch" htmlFor="scheduled-task-base-ref">
-                <WorktreeBaseBranchPicker
-                  key={`${environmentId}:${selectedProjectId}`}
-                  id="scheduled-task-base-ref"
-                  environmentId={environmentId}
-                  cwd={selectedProject?.workspaceRoot ?? null}
-                  value={draft.baseRef}
-                  onValueChange={(baseRef) => setDraft((current) => ({ ...current, baseRef }))}
-                  startFromOrigin={draft.startFromOrigin}
-                  onStartFromOriginChange={(startFromOrigin) =>
-                    setDraft((current) => ({ ...current, startFromOrigin }))
-                  }
-                  disabled={saving || !connected}
-                />
-              </Field>
-            ) : null}
-            {draft.workspaceMode === "existing_worktree" ? (
-              <Field label="Checkout path" htmlFor="scheduled-task-checkout">
-                <Input
-                  id="scheduled-task-checkout"
-                  value={draft.existingWorktreePath}
-                  placeholder="/path/to/checkout"
-                  onChange={(event) =>
-                    setDraft((current) => ({
-                      ...current,
-                      existingWorktreePath: event.target.value,
-                    }))
-                  }
-                />
-              </Field>
-            ) : null}
-
-            <Field label="Prompt" htmlFor="scheduled-task-prompt">
-              <Textarea
-                id="scheduled-task-prompt"
-                className="max-h-64 overflow-y-auto"
-                placeholder="What should the agent do each time this runs?"
-                value={draft.prompt}
-                onChange={(event) =>
-                  setDraft((current) => ({ ...current, prompt: event.target.value }))
-                }
-              />
-            </Field>
-
-            <Field label="Model">
-              <div>
-                <ProviderModelPicker
-                  environmentId={environmentId}
-                  disabled={saving || !connected}
-                  activeInstanceId={activeInstanceId}
-                  model={activeModel}
-                  lockedProvider={null}
-                  instanceEntries={instanceEntries}
-                  modelOptionsByInstance={modelOptionsByInstance}
-                  isComposerOwned={false}
-                  triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
-                  onInstanceModelChange={(instanceId, model) =>
-                    setDraft((current) => ({ ...current, modelKey: `${instanceId}:${model}` }))
-                  }
-                />
-              </div>
-            </Field>
-
-            <div className="space-y-3">
+            <section className={missionMode ? editorCard : "space-y-3"}>
               {task?.schedule.type === "interval" &&
               task.schedule.everyMs < MIN_SCHEDULED_TASK_INTERVAL_MS ? (
                 <p className="text-sm text-muted-foreground" role="status">
@@ -1156,7 +1479,7 @@ function ScheduledTaskEditorDialog({
                   one minute.
                 </p>
               ) : null}
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <Label>Schedule</Label>
                 <ToggleGroup
                   aria-label="Schedule type"
@@ -1347,7 +1670,7 @@ function ScheduledTaskEditorDialog({
                   <span className="text-xs text-muted-foreground">minutes</span>
                 </div>
               )}
-            </div>
+            </section>
 
             <div className="flex items-center justify-between gap-4">
               <div className="min-w-0 space-y-1">
@@ -1356,7 +1679,9 @@ function ScheduledTaskEditorDialog({
                   id="scheduled-task-enabled-description"
                   className="text-sm text-muted-foreground"
                 >
-                  Disabled tasks stay saved but do not run.
+                  {missionMode
+                    ? "Paused missions stay saved and can be run manually."
+                    : "Disabled tasks stay saved but do not run."}
                 </p>
               </div>
               <Switch
@@ -1378,10 +1703,26 @@ function ScheduledTaskEditorDialog({
             disabled={!canOperate || saving || editingTaskMissing || !connected || !tasksQuery.data}
             onClick={() => void submit()}
           >
-            {draft.editingId ? "Save task" : "Create task"}
+            {draft.editingId
+              ? missionMode
+                ? "Save mission"
+                : "Save task"
+              : missionMode
+                ? "Create mission"
+                : "Create task"}
           </Button>
         </DialogFooter>
       </DialogPopup>
+      {iconPickerOpen ? (
+        <ProjectIconPickerDialog
+          current={missionIcon}
+          entityLabel="mission"
+          projectName={draft.title || "Mission"}
+          open={iconPickerOpen}
+          onOpenChange={setIconPickerOpen}
+          onSelect={setMissionIcon}
+        />
+      ) : null}
     </Dialog>
   );
 }

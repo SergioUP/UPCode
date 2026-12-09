@@ -121,6 +121,38 @@
               chrome: "oklch(0.225975 0.031062 293.741)",
             },
           },
+          shinobi: {
+            dark: {
+              background: "oklch(0.153615 0.002715 248.004)",
+              foreground: "oklch(0.915987 0.007068 88.646)",
+              accent: "oklch(0.495305 0.154315 24.765)",
+              chrome: "oklch(0.153615 0.002715 248.004)",
+            },
+          },
+          "obsidian-glass": {
+            dark: {
+              background: "oklch(0.140765 0.004386 285.823)",
+              foreground: "oklch(0.958996 0.003989 286.324)",
+              accent: "oklch(0.823604 0.031047 260.702)",
+              chrome: "oklch(0.179996 0.010198 285.33)",
+            },
+          },
+          nexus: {
+            dark: {
+              background: "oklch(0.148058 0.010129 254.67)",
+              foreground: "oklch(0.922022 0.016067 239.116)",
+              accent: "oklch(0.753513 0.138989 232.661)",
+              chrome: "oklch(0.197422 0.016889 252.556)",
+            },
+          },
+          cyberpunk: {
+            dark: {
+              background: "oklch(0.139686 0.015537 291.329)",
+              foreground: "oklch(0.925479 0.016627 301.204)",
+              accent: "oklch(0.708507 0.16582 351.88)",
+              chrome: "oklch(0.184164 0.024775 299.267)",
+            },
+          },
           redi: {
             light: {
               background: "oklch(0.974034 0.011422 84.578)",
@@ -169,6 +201,10 @@
           "iris",
           "redi",
           "bludi",
+          "shinobi",
+          "obsidian-glass",
+          "nexus",
+          "cyberpunk",
           "upcode-chat-dark",
           "upcode-grove",
           "upcode-ocean",
@@ -248,7 +284,7 @@
         };
 
         try {
-          const storedTheme = window.localStorage.getItem("upcode:theme");
+          const storedTheme = window.localStorage.getItem("upcode:theme") ?? "shinobi";
           const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
           // Older builds stored the dark UPCode Chat palette as its own theme id
           // and every maintainer theme under a upcode- prefix; keep those
@@ -281,7 +317,7 @@
             themeModes !== null;
           const theme = isKnownTheme && storedTheme ? storedTheme : "system";
           const isThemed = isKnownTheme && themeModes !== null;
-          const baseAppearance = customTheme ? customTheme.appearance : "light";
+          const baseAppearance = customTheme?.appearance ?? themeModes?.[0] ?? "light";
           const systemMode = prefersDark ? "dark" : "light";
           const storedAppearanceMode = window.localStorage.getItem(
             THEME_APPEARANCE_MODE_STORAGE_KEY,

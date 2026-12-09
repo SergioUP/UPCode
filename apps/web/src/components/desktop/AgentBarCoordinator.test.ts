@@ -1,5 +1,5 @@
 import { ProviderInstanceId, RunId, ThreadId } from "@upcode/contracts";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { agentBarStatus } from "./AgentBarCoordinator";
 
@@ -41,7 +41,8 @@ describe("Agent Bar", () => {
   it("clears the completion badge but keeps reviewed open threads in the bar", () => {
     expect(agentBarStatus(thread, completedAt)).toBe("done");
     expect(agentBarStatus({ ...thread, lastVisitedAt: completedAt }, startedAt)).toBe("idle");
-    expect(agentBarStatus({ ...thread, lastVisitedAt: undefined }, startedAt)).toBe("done");
+    const { lastVisitedAt: _missingWatermark, ...olderThread } = thread;
+    expect(agentBarStatus(olderThread, startedAt)).toBe("done");
   });
 
   it("shows attention over a previous completion and omits archived threads and subagents", () => {

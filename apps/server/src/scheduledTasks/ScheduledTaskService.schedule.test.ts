@@ -1,7 +1,11 @@
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { expect, it } from "@effect/vitest";
-import { ScheduledTaskUpsertInput } from "@upcode/contracts";
+import {
+  INTELLIGENCE_FINDINGS_INSTRUCTIONS,
+  ScheduledTaskUpsertInput,
+  ThreadId,
+} from "@upcode/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -15,6 +19,66 @@ import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ScheduledTaskService from "./ScheduledTaskService.ts";
 
 const decodeUpsertInput = Schema.decodeUnknownEffect(ScheduledTaskUpsertInput);
+
+it.effect(
+  "dispatches a persisted Intelligence mission with its configured model and permissions",
+  () =>
+    Effect.gen(function* () {
+      const threadId = ThreadId.make("mission-thread");
+      const layerDependencies = Layer.mergeAll(
+        NodeCrypto.layer,
+        Scheduler.layer,
+        Layer.mock(ThreadLaunchService.ThreadLaunchService)({
+          launch: (launch) =>
+            Effect.sync(() => {
+              expect(launch.modelSelection).toEqual({ instanceId: "claudeAgent", model: "sonnet" });
+              expect(launch.runtimeMode).toBe("approval-required");
+              expect(launch.workspaceStrategy).toEqual({ type: "root" });
+              expect(launch.initialMessage?.text).toBe(
+                `Review the open pull requests.\n\n${INTELLIGENCE_FINDINGS_INSTRUCTIONS}`,
+              );
+              return { threadId, projection: undefined as never, resumed: false };
+            }),
+        }),
+        Layer.mock(ThreadManagementService.ThreadManagementService)({}),
+        Layer.mock(SecretRequests.SecretRequests)({}),
+      );
+      yield* Effect.gen(function* () {
+        const service = yield* ScheduledTaskService.ScheduledTaskService;
+        const input = yield* decodeUpsertInput({
+          title: "PR review",
+          prompt: "Review the open pull requests.",
+          enabled: false,
+          schedule: { type: "interval", everyMs: 60_000 },
+          projectId: "project-mission",
+          workspaceStrategy: { type: "root" },
+          modelSelection: { instanceId: "claudeAgent", model: "sonnet" },
+          runtimeMode: "approval-required",
+          interactionMode: "default",
+        });
+        const ordinary = yield* service.upsert(input);
+        const missionIcon = { kind: "lucide", name: "radar", color: "violet" } as const;
+        const mission = yield* service.upsert({ ...input, intelligenceMission: true, missionIcon });
+        yield* service.runNow({ id: mission.task.id });
+        yield* service.upsert({ ...input, id: mission.task.id, title: "Updated mission" });
+        const { tasks } = yield* service.list();
+        expect(
+          tasks.find((task) => task.id === ordinary.task.id)?.intelligenceMission,
+        ).toBeUndefined();
+        expect(tasks.find((task) => task.id === mission.task.id)).toMatchObject({
+          intelligenceMission: true,
+          missionIcon,
+          title: "Updated mission",
+          lastDispatchThreadId: threadId,
+          missionDispatches: [
+            { threadId, messageId: expect.any(String), dispatchedAt: expect.any(String) },
+          ],
+          lastRunStatus: "succeeded",
+          runCount: 1,
+        });
+      }).pipe(Effect.provide(ScheduledTaskService.layer.pipe(Layer.provide(layerDependencies))));
+    }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+);
 
 it.effect("rejects a stale form save after deletion while preserving explicit-id creates", () =>
   Effect.gen(function* () {

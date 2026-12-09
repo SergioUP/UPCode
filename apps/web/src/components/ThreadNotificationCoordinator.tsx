@@ -14,6 +14,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { getClientSettings, useClientSettings } from "../hooks/useSettings";
 import { useEnvironmentIds } from "../state/environments";
 import { environmentShell } from "../state/shell";
+import { recordNotifications, type NewNotification } from "../state/notificationInbox";
 import {
   hasDesktopNotifications,
   hasNotificationSound,
@@ -27,9 +28,6 @@ import { toastManager } from "./ui/toast";
 export function ThreadNotificationCoordinator() {
   const environmentIds = useEnvironmentIds();
   const mode = useClientSettings((settings) => settings.notificationMode);
-  const inAppNotificationsEnabled = useClientSettings(
-    (settings) => settings.inAppNotificationsEnabled,
-  );
   const pending = useRef(
     new Map<string, { environmentId: EnvironmentId; notification: Notification }>(),
   );
@@ -77,8 +75,6 @@ export function ThreadNotificationCoordinator() {
     };
   }, [mode]);
 
-  if (mode === "off" && !inAppNotificationsEnabled) return null;
-
   return environmentIds.map((environmentId) => (
     <EnvironmentNotifications
       key={environmentId}
@@ -122,6 +118,7 @@ function EnvironmentNotifications({
       return;
     }
     const next = new Map<ThreadId, NotificationState>();
+    const notifications: NewNotification[] = [];
     for (const rawThread of threads) {
       if (rawThread.lineage.relationshipToParent === "subagent") continue;
       const prior = previous.current.get(rawThread.id);
@@ -164,6 +161,15 @@ function EnvironmentNotifications({
               : status === "failed"
                 ? "Thread failed"
                 : "Input needed";
+      notifications.push({
+        id: `thread:${environmentId}:${thread.id}:${kind === "completion" ? completion : attention}`,
+        source: "thread",
+        level: kind === "completion" ? "success" : status === "failed" ? "error" : "warning",
+        title,
+        description: thread.title,
+        threadRef: { environmentId, threadId: thread.id },
+        createdAt: kind === "completion" && completion !== null ? completion : Date.now(),
+      });
       if (hasNotificationSound(mode)) {
         void playNotificationSound(kind, () =>
           hasNotificationSound(getClientSettings().notificationMode),
@@ -180,6 +186,7 @@ function EnvironmentNotifications({
           title,
           description: thread.title,
           data: {
+            skipNotificationInbox: true,
             hideCopyButton: true,
             leadingIcon:
               kind === "completion" ? (
@@ -232,6 +239,7 @@ function EnvironmentNotifications({
       }
     }
     previous.current = next;
+    recordNotifications(notifications);
   }, [
     activeEnvironmentId,
     activeThreadId,
