@@ -3516,17 +3516,22 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
           options?.submodules ?? null,
           options?.submodules != null
             ? null
-            : yield* fileSystem.readFileString(path.join(worktreePath, UPCODE_PROJECT_FILE_NAME)).pipe(
-                Effect.flatMap((contents) => {
-                  const file = parseUPCodeProjectFile(contents);
-                  return file === null
-                    ? Effect.logWarning("upcode.json is invalid; initializing submodules recursively", {
-                        worktreePath,
-                      }).pipe(Effect.as(null))
-                    : Effect.succeed(file);
-                }),
-                Effect.orElseSucceed(() => null),
-              ),
+            : yield* fileSystem
+                .readFileString(path.join(worktreePath, UPCODE_PROJECT_FILE_NAME))
+                .pipe(
+                  Effect.flatMap((contents) => {
+                    const file = parseUPCodeProjectFile(contents);
+                    return file === null
+                      ? Effect.logWarning(
+                          "upcode.json is invalid; initializing submodules recursively",
+                          {
+                            worktreePath,
+                          },
+                        ).pipe(Effect.as(null))
+                      : Effect.succeed(file);
+                  }),
+                  Effect.orElseSucceed(() => null),
+                ),
         );
     if (hasSubmodules && submoduleMode.value === "none" && progress?.onSubmodulesDisabled) {
       yield* progress.onSubmodulesDisabled({
@@ -4051,25 +4056,102 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       }),
     );
 
-  const listWorktreePaths: GitVcsDriver.GitVcsDriver["Service"]["listWorktreePaths"] = (cwd) =>
-    runGitStdout("GitVcsDriver.listWorktreePaths", cwd, [
-      "worktree",
-      "list",
-      "--porcelain",
-      "-z",
-    ]).pipe(
-      // One record per worktree, each ended by an empty field. A `prunable`
-      // record's directory is gone, and another checkout may now sit there.
+  const readWorktrees = (cwd: string) =>
+    runGitStdout("GitVcsDriver.listWorktrees", cwd, ["worktree", "list", "--porcelain", "-z"]).pipe(
       Effect.map((stdout) =>
-        stdout.split("\0\0").flatMap((record) => {
+        stdout.split("\0\0").flatMap((record, index) => {
           const fields = record.split("\0");
-          const worktree = fields.find((field) => field.startsWith("worktree "));
-          return worktree === undefined || fields.some((field) => field.startsWith("prunable"))
-            ? []
-            : [path.resolve(cwd, worktree.slice("worktree ".length))];
+          const worktree = fields[0];
+          if (!worktree?.startsWith("worktree ") || fields.includes("bare")) return [];
+          const head = fields.find((field) => field.startsWith("HEAD "))?.slice("HEAD ".length);
+          const branch = fields
+            .find((field) => field.startsWith("branch refs/heads/"))
+            ?.slice("branch refs/heads/".length);
+          return [
+            {
+              path: path.resolve(cwd, worktree.slice("worktree ".length)),
+              branch: branch ?? null,
+              head: head && !/^0+$/.test(head) ? head : null,
+              isMain: index === 0,
+              isPrunable: fields.some(
+                (field) => field === "prunable" || field.startsWith("prunable "),
+              ),
+              isLocked: fields.some((field) => field === "locked" || field.startsWith("locked ")),
+            },
+          ];
         }),
       ),
     );
+
+  const listWorktreePaths: GitVcsDriver.GitVcsDriver["Service"]["listWorktreePaths"] = (cwd) =>
+    readWorktrees(cwd).pipe(
+      Effect.map((trees) => trees.filter((tree) => !tree.isPrunable).map((tree) => tree.path)),
+    );
+
+  const listWorktrees: GitVcsDriver.GitVcsDriver["Service"]["listWorktrees"] = (cwd) =>
+    Effect.all(
+      [
+        resolveRepositoryPaths(cwd),
+        readWorktrees(cwd),
+        executeGit(
+          "GitVcsDriver.listWorktrees.descriptions",
+          cwd,
+          ["config", "--null", "--get-regexp", "^branch\\..*\\.description$"],
+          { allowNonZeroExit: true },
+        ).pipe(
+          Effect.map((result) => {
+            const descriptions = new Map<string, string>();
+            for (const entry of result.stdout.split("\0")) {
+              const separator = entry.indexOf("\n");
+              if (separator === -1) continue;
+              const branch = entry.slice("branch.".length, separator - ".description".length);
+              const description = entry.slice(separator + 1).trim();
+              if (description) descriptions.set(branch, description);
+            }
+            return descriptions;
+          }),
+          Effect.orElseSucceed(() => new Map<string, string>()),
+        ),
+      ],
+      { concurrency: 3 },
+    ).pipe(
+      Effect.map(([repository, worktrees, descriptions]) => ({
+        currentPath: repository?.worktreeRoot ?? null,
+        worktrees: worktrees.map((worktree) => {
+          const description = worktree.branch ? descriptions.get(worktree.branch) : undefined;
+          return description ? { ...worktree, description } : worktree;
+        }),
+      })),
+    );
+
+  const isRegisteredWorktree: GitVcsDriver.GitVcsDriver["Service"]["isRegisteredWorktree"] =
+    Effect.fn("GitVcsDriver.isRegisteredWorktree")(function* (repositoryCwd, candidate) {
+      const [source, target] = yield* Effect.all(
+        [resolveRepositoryPathsUncached(repositoryCwd), resolveRepositoryPathsUncached(candidate)],
+        { concurrency: 2 },
+      );
+      if (
+        !source ||
+        !target?.worktreeRoot ||
+        path.relative(source.gitCommonDir, target.gitCommonDir) !== ""
+      ) {
+        return false;
+      }
+      const targetRoot = yield* fileSystem
+        .realPath(target.worktreeRoot)
+        .pipe(Effect.orElseSucceed(() => null));
+      if (targetRoot === null || path.relative(targetRoot, candidate) !== "") return false;
+
+      const worktrees = yield* readWorktrees(repositoryCwd);
+      for (const worktree of worktrees) {
+        if (worktree.isPrunable) continue;
+        const registeredPath = yield* fileSystem
+          .realPath(worktree.path)
+          .pipe(Effect.orElseSucceed(() => null));
+        if (registeredPath !== null && path.relative(registeredPath, candidate) === "") return true;
+      }
+      return false;
+    });
 
   const withListRefsInvalidation = <A, E>(
     cwd: string,
@@ -4143,5 +4225,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     initRepo: initRepoWithListRefsInvalidation,
     listLocalBranchNames,
     listWorktreePaths,
+    listWorktrees,
+    isRegisteredWorktree,
   });
 });

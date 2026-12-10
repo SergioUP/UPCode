@@ -2904,6 +2904,55 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
   });
 
   describe("worktree operations", () => {
+    it.effect("lists the main, linked, and detached checkouts from inside a worktree", () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTmpDir();
+        const { initialBranch } = yield* initRepoWithCommit(cwd);
+        const path = yield* Path.Path;
+        const parent = yield* makeTmpDir("git-worktree-inventory-");
+        const linked = path.join(parent, "linked checkout");
+        const detached = path.join(parent, "detached checkout");
+        const driver = yield* GitVcsDriver.GitVcsDriver;
+        const head = yield* git(cwd, ["rev-parse", "HEAD"]);
+        yield* git(cwd, ["worktree", "add", "-b", "feature/parallel", linked]);
+        yield* git(cwd, [
+          "config",
+          "branch.feature/parallel.description",
+          "Parallel development\nSecond line",
+        ]);
+        yield* git(cwd, ["worktree", "add", "--detach", detached, head]);
+        yield* git(cwd, ["worktree", "lock", "--reason", "Kept for comparison", detached]);
+
+        const inventory = yield* driver.listWorktrees(detached);
+        assert.equal(inventory.currentPath, detached);
+        assert.lengthOf(inventory.worktrees, 3);
+        assert.deepEqual(inventory.worktrees[0], {
+          path: cwd,
+          branch: initialBranch,
+          head,
+          isMain: true,
+          isPrunable: false,
+          isLocked: false,
+        });
+        assert.sameDeepMembers(inventory.worktrees.slice(1), [
+          { path: detached, branch: null, head, isMain: false, isPrunable: false, isLocked: true },
+          {
+            path: linked,
+            branch: "feature/parallel",
+            description: "Parallel development\nSecond line",
+            head,
+            isMain: false,
+            isPrunable: false,
+            isLocked: false,
+          },
+        ]);
+        assert.isTrue(yield* driver.isRegisteredWorktree(cwd, linked));
+        assert.isTrue(yield* driver.isRegisteredWorktree(cwd, detached));
+        yield* initRepoWithCommit(parent);
+        assert.isFalse(yield* driver.isRegisteredWorktree(cwd, parent));
+      }),
+    );
+
     it.effect("uses parallel checkout without skipping filters or hooks", () =>
       Effect.gen(function* () {
         const cwd = yield* makeTmpDir();

@@ -4,6 +4,7 @@ import {
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
   SourceControlProviderKind,
+  type EnvironmentId,
   type ScopedThreadRef,
 } from "@upcode/contracts";
 import {
@@ -126,6 +127,8 @@ interface GitActionsControlProps {
   presentation?: "toolbar" | "menu";
   gitCwd: string | null;
   activeThreadRef: ScopedThreadRef | null;
+  checkoutEnvironmentId?: EnvironmentId;
+  checkoutBusy?: boolean;
   draftId?: DraftId;
   /**
    * Opens the thread's own change request beside it. Absent when the thread has no project to
@@ -1006,6 +1009,8 @@ export default function GitActionsControl({
   presentation = "toolbar",
   gitCwd,
   activeThreadRef,
+  checkoutEnvironmentId,
+  checkoutBusy = false,
   draftId,
   displayMode = "toolbar",
   compact = false,
@@ -1018,12 +1023,13 @@ export default function GitActionsControl({
     threadEnvironment.updateMetadata,
     "thread branch metadata update",
   );
-  const activeEnvironmentId = activeThreadRef?.environmentId ?? null;
+  const activeEnvironmentId = activeThreadRef?.environmentId ?? checkoutEnvironmentId ?? null;
   const successScopeKey = `${activeEnvironmentId ?? ""}\u0000${gitCwd ?? ""}`;
-  const canWriteSourceControl = useEnvironmentScope(
+  const hasSourceControlWriteScope = useEnvironmentScope(
     activeEnvironmentId,
     AuthSourceControlWriteScope,
   );
+  const canWriteSourceControl = hasSourceControlWriteScope && !checkoutBusy;
   const canOperateThread = useEnvironmentScope(activeEnvironmentId, AuthOrchestrationOperateScope);
   const serverConfig = useAtomValue(serverEnvironment.configValueAtom(activeEnvironmentId));
   const openInPreferredEditor = useOpenInPreferredEditor(
@@ -1049,7 +1055,8 @@ export default function GitActionsControl({
   const activeServerThread =
     activeServerThreadShell ?? activeServerThreadProjection?.projection.thread ?? null;
   const isLocalDraftThread = activeDraftThread !== null && activeServerThread === null;
-  const canChangeThreadBranch = canWriteSourceControl && (isLocalDraftThread || canOperateThread);
+  const canChangeThreadBranch =
+    activeThreadRef !== null && canWriteSourceControl && (isLocalDraftThread || canOperateThread);
   const setDraftThreadContext = useComposerDraftStore((store) => store.setDraftThreadContext);
   const [isCommitDialogOpen, setIsCommitDialogOpen] = useState(false);
   const [dialogCommitMessage, setDialogCommitMessage] = useState("");
@@ -1141,7 +1148,7 @@ export default function GitActionsControl({
     activeEnvironmentId !== null && gitCwd !== null
       ? vcsEnvironment.status({
           environmentId: activeEnvironmentId,
-          input: { cwd: gitCwd },
+          input: { cwd: gitCwd, ...(checkoutEnvironmentId ? { includeRemote: false } : {}) },
         })
       : null,
   );
@@ -1216,7 +1223,9 @@ export default function GitActionsControl({
     [gitStatusForActions, hasPrimaryRemote, isDefaultRef, isGitActionRunning],
   );
   const quickActionDisabledReason = !canWriteSourceControl
-    ? "This connection cannot change source control."
+    ? checkoutBusy
+      ? "An agent has an active turn in this worktree."
+      : "This connection cannot change source control."
     : quickAction.disabled
       ? (quickAction.hint ?? "This action is currently unavailable.")
       : null;
@@ -1231,7 +1240,7 @@ export default function GitActionsControl({
     : null;
 
   useEffect(() => {
-    if (gitCwd === null) {
+    if (gitCwd === null || checkoutEnvironmentId !== undefined) {
       return;
     }
 
@@ -1261,7 +1270,7 @@ export default function GitActionsControl({
       window.removeEventListener("focus", scheduleRefreshCurrentGitStatus);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [activeEnvironmentId, gitCwd, refreshVcsStatus]);
+  }, [activeEnvironmentId, checkoutEnvironmentId, gitCwd, refreshVcsStatus]);
 
   /** Opens with the branch the server would have picked, so today's flow still works. */
   const openPullRequestDialog = useCallback(
@@ -1286,6 +1295,7 @@ export default function GitActionsControl({
       baseBranch,
     }: RunGitActionWithToastInput) {
       if (
+        checkoutBusy ||
         activeEnvironmentId === null ||
         !readEnvironmentScope(activeEnvironmentId, AuthSourceControlWriteScope) ||
         (featureBranch &&
@@ -1445,6 +1455,7 @@ export default function GitActionsControl({
       activeDraftThread,
       activeEnvironmentId,
       activeServerThread,
+      checkoutBusy,
       gitStatusForActions,
       isDefaultRef,
       isLocalDraftThread,
@@ -1508,6 +1519,10 @@ export default function GitActionsControl({
   };
 
   const runQuickAction = () => {
+    if (checkoutEnvironmentId !== undefined && quickAction.action === "commit") {
+      setIsCommitDialogOpen(true);
+      return;
+    }
     if (quickAction.kind === "open_publish") {
       setIsPublishDialogOpen(true);
       return;
@@ -1929,7 +1944,7 @@ export default function GitActionsControl({
               )}
               <Menu
                 onOpenChange={(open) => {
-                  if (open) {
+                  if (open && !checkoutBusy) {
                     requestVcsStatusRefresh(refreshVcsStatus, activeEnvironmentId, gitCwd);
                   }
                 }}
@@ -1999,6 +2014,9 @@ export default function GitActionsControl({
           <DialogHeader>
             <DialogTitle>{COMMIT_DIALOG_TITLE}</DialogTitle>
             <DialogDescription>{COMMIT_DIALOG_DESCRIPTION}</DialogDescription>
+            {checkoutEnvironmentId !== undefined && (
+              <p className="wrap-anywhere font-mono text-xs text-muted-foreground">{gitCwd}</p>
+            )}
           </DialogHeader>
           <DialogPanel>
             <div className="space-y-3 rounded-xl bg-zinc-25 p-3 text-sm ring-1 ring-black/5 dark:bg-white/[0.035] dark:ring-white/5">

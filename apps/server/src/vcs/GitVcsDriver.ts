@@ -26,6 +26,7 @@ import {
   type VcsInitInput,
   type VcsListRefsInput,
   type VcsListRefsResult,
+  type VcsListWorktreesResult,
   type VcsPullResult,
   type VcsRemoveWorktreeInput,
   type VcsStatusInput,
@@ -408,6 +409,11 @@ export class GitVcsDriver extends Context.Service<
      * main checkout included. Worktrees whose directory is gone are left out.
      */
     readonly listWorktreePaths: (cwd: string) => Effect.Effect<string[], GitCommandError>;
+    readonly listWorktrees: (cwd: string) => Effect.Effect<VcsListWorktreesResult, GitCommandError>;
+    readonly isRegisteredWorktree: (
+      repositoryCwd: string,
+      candidate: string,
+    ) => Effect.Effect<boolean, GitCommandError>;
     readonly deleteLocalBranch: (
       input: GitDeleteLocalBranchInput,
     ) => Effect.Effect<void, GitCommandError>;

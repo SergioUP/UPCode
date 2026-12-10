@@ -111,6 +111,23 @@ export const VcsStatusInput = Schema.Struct({
 });
 export type VcsStatusInput = typeof VcsStatusInput.Type;
 
+export const VcsWorktreeCheckout = Schema.Struct({
+  path: TrimmedNonEmptyStringSchema,
+  branch: Schema.NullOr(TrimmedNonEmptyStringSchema),
+  description: Schema.optionalKey(TrimmedNonEmptyStringSchema),
+  head: Schema.NullOr(TrimmedNonEmptyStringSchema),
+  isMain: Schema.Boolean,
+  isPrunable: Schema.Boolean,
+  isLocked: Schema.Boolean,
+});
+export type VcsWorktreeCheckout = typeof VcsWorktreeCheckout.Type;
+
+export const VcsListWorktreesResult = Schema.Struct({
+  currentPath: Schema.NullOr(TrimmedNonEmptyStringSchema),
+  worktrees: Schema.Array(VcsWorktreeCheckout),
+});
+export type VcsListWorktreesResult = typeof VcsListWorktreesResult.Type;
+
 export const VcsStatusSubscriptionInput = Schema.Struct({
   ...VcsStatusInput.fields,
   /** Passive observers receive cached remote status without retaining its refresh loop. */

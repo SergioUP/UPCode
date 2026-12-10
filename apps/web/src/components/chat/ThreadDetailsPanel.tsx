@@ -24,6 +24,7 @@ import { ThreadAutomationsPanel } from "./ThreadAutomationsPanel";
 import { ThreadRelationshipsPanel } from "./ThreadRelationshipsControl";
 import { ThreadWorkItemControl } from "./ThreadWorkItemControl";
 import { ThreadSubagentsControl } from "./ThreadSubagentsControl";
+import { ThreadWorktreesControl } from "./ThreadWorktreesControl";
 import { ProjectPromptsControl } from "./ProjectPromptsControl";
 
 const GitActionsControl = memo(BaseGitActionsControl);
@@ -180,6 +181,17 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
               <div className="flex flex-col">
                 {props.isGitRepo ? (
                   <BranchToolbar layout="panel" panelSection="branch" {...branchToolbarProps} />
+                ) : null}
+                {props.isGitRepo ? (
+                  <ThreadWorktreesControl
+                    key={props.gitCwd}
+                    environmentId={props.environmentId}
+                    threadId={props.threadId}
+                    projectId={props.projectId}
+                    cwd={props.gitCwd}
+                    isDraft={Boolean(props.draftId)}
+                    availableEditors={props.availableEditors}
+                  />
                 ) : null}
                 {props.activeProjectName ? (
                   <GitActionsControl

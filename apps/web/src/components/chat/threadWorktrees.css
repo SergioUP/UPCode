@@ -1,0 +1,173 @@
+[data-worktrees-popup] {
+  width: min(52rem, calc(100vw - 1.5rem));
+  border-radius: 1.125rem;
+  background-image: linear-gradient(
+    125deg,
+    color-mix(in srgb, var(--primary) 8%, transparent),
+    transparent 42%
+  );
+  -webkit-app-region: no-drag;
+}
+
+[data-worktrees-surface] {
+  display: grid;
+  gap: 1.125rem;
+  padding: clamp(0.875rem, 2.2vw, 1.625rem);
+}
+
+[data-worktrees-header] {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.875rem;
+}
+
+[data-worktrees-mark] {
+  display: grid;
+  flex: none;
+  width: 3rem;
+  height: 3rem;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--primary) 32%, var(--border));
+  border-radius: 0.75rem;
+  background: color-mix(in srgb, var(--primary) 10%, var(--card));
+  color: var(--primary);
+}
+
+[data-worktrees-title] {
+  font-family: Georgia, ui-serif, serif;
+  font-size: clamp(1.375rem, 2.8vw, 2rem);
+  font-weight: 650;
+  line-height: 1.1;
+}
+
+[data-worktrees-stats],
+[data-worktrees-toolbar] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+
+[data-worktrees-stats] > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-worktrees-stats] svg {
+  width: 1rem;
+  height: 1rem;
+  color: var(--muted-foreground);
+}
+
+[data-worktrees-toolbar] {
+  align-items: center;
+  padding-bottom: 0.875rem;
+  border-bottom: 1px solid var(--border);
+}
+
+[data-worktrees-search] {
+  position: relative;
+  flex: 1 1 14rem;
+}
+
+[data-worktrees-search] > svg {
+  position: absolute;
+  z-index: 1;
+  inset-inline-start: 0.65rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted-foreground);
+  pointer-events: none;
+}
+
+[data-worktrees-search] [data-slot="input"] {
+  padding-inline-start: 2rem;
+}
+
+[data-worktrees-card] {
+  padding: 0.8rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 0.875rem;
+  background: color-mix(in srgb, var(--foreground) 3%, transparent);
+}
+
+[data-worktrees-card][data-current] {
+  border-color: color-mix(in srgb, var(--primary) 44%, var(--border));
+  background: linear-gradient(
+    108deg,
+    color-mix(in srgb, var(--primary) 15%, transparent),
+    color-mix(in srgb, var(--primary) 4%, transparent)
+  );
+  box-shadow:
+    inset 2px 0 var(--primary),
+    0 0 1.2rem color-mix(in srgb, var(--primary) 12%, transparent);
+}
+
+[data-worktrees-card-heading] {
+  display: flex;
+  width: 100%;
+  min-height: 1.75rem;
+  align-items: center;
+  gap: 0.625rem;
+  border-radius: 0.375rem;
+}
+
+[data-worktrees-card-heading]:enabled {
+  cursor: pointer;
+}
+
+[data-worktrees-card-heading]:focus-visible,
+[data-worktrees-thread-link]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+[data-worktrees-card-heading]:enabled:hover,
+[data-worktrees-thread-link]:hover {
+  color: var(--primary);
+}
+
+[data-worktrees-thread-link] {
+  display: inline-flex;
+  max-width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+  font-size: 0.75rem;
+}
+
+[data-worktrees-trigger-count] {
+  min-width: 1.5rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--foreground) 10%, transparent);
+  color: var(--muted-foreground);
+  text-align: center;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-worktrees-trigger][data-popup-open] {
+  background: color-mix(in srgb, var(--primary) 14%, var(--card));
+  box-shadow: inset 1px 0 var(--primary);
+}
+
+@media (max-width: 720px) {
+  [data-worktrees-header] > button {
+    margin-inline-start: 3.875rem;
+  }
+
+  [data-worktrees-search] {
+    flex-basis: 100%;
+  }
+}

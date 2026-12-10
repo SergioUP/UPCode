@@ -72,6 +72,7 @@ export const make = Effect.gen(function* () {
   const assertWorkspaceBoundCwd = Effect.fn("ReviewService.assertWorkspaceBoundCwd")(function* (
     operation: "ReviewService.getDiffPreview" | "ReviewService.getDiffFileContents",
     cwd: string,
+    worktreeProjectId?: ReviewDiffPreviewInput["worktreeProjectId"],
   ) {
     const worktreesDirectories = yield* settings.getSettings.pipe(
       Effect.orElseSucceed(() => ({ worktreesDirectory: "", previousWorktreesDirectories: [] })),
@@ -110,6 +111,13 @@ export const make = Effect.gen(function* () {
       if (root !== null && isWithinRoot(candidate, root)) {
         return;
       }
+      if (
+        root !== null &&
+        worktreeProjectId === project.id &&
+        (yield* git.isRegisteredWorktree(root, candidate).pipe(Effect.orElseSucceed(() => false)))
+      ) {
+        return;
+      }
     }
 
     return yield* new VcsRepositoryDetectionError({
@@ -125,7 +133,11 @@ export const make = Effect.gen(function* () {
   const getDiffPreview: ReviewService["Service"]["getDiffPreview"] = Effect.fn(
     "ReviewService.getDiffPreview",
   )(function* (input) {
-    yield* assertWorkspaceBoundCwd("ReviewService.getDiffPreview", input.cwd);
+    yield* assertWorkspaceBoundCwd(
+      "ReviewService.getDiffPreview",
+      input.cwd,
+      input.worktreeProjectId,
+    );
 
     const handle = yield* vcsRegistry.detect({ cwd: input.cwd, requestedKind: "auto" });
     if (!handle) {

@@ -20,6 +20,7 @@ function layer(input: {
   readonly worktreesDirectory?: string;
   readonly previousWorktreesDirectories?: ReadonlyArray<string>;
   readonly projectRoots?: ReadonlyArray<string> | "unavailable";
+  readonly registeredWorktree?: string;
 }) {
   const projectRoots = input.projectRoots ?? [];
   return ReviewService.layer.pipe(
@@ -54,7 +55,12 @@ function layer(input: {
           }),
       }),
     ),
-    Layer.provide(Layer.mock(GitVcsDriver.GitVcsDriver)({})),
+    Layer.provide(
+      Layer.mock(GitVcsDriver.GitVcsDriver)({
+        isRegisteredWorktree: (_root, candidate) =>
+          Effect.succeed(candidate === input.registeredWorktree),
+      }),
+    ),
     Layer.provide(
       ServerSettings.ServerSettingsService.layerTest({
         worktreesDirectory: input.worktreesDirectory ?? "",
@@ -67,10 +73,49 @@ function layer(input: {
 }
 
 describe("ReviewService", () => {
+  it.effect("accepts a sibling worktree only through its registered project", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const workspaceRoot = yield* fs.makeTempDirectoryScoped();
+      const projectRoot = yield* fs.makeTempDirectoryScoped();
+      const worktreeRoot = yield* fs.makeTempDirectoryScoped();
+      const baseDir = yield* fs.makeTempDirectoryScoped();
+      const detectCalls: Array<{ readonly cwd: string }> = [];
+      const registeredWorktree = yield* fs.realPath(worktreeRoot);
+
+      yield* Effect.gen(function* () {
+        const review = yield* ReviewService.ReviewService;
+        const cwd = worktreeRoot;
+        const error = yield* review
+          .getDiffPreview({
+            cwd,
+            worktreeProjectId: ProjectId.make("unknown-project"),
+          })
+          .pipe(Effect.flip);
+        assert.equal(error._tag, "VcsRepositoryDetectionError");
+        assert.deepEqual(detectCalls, []);
+        yield* review.getDiffPreview({ cwd, worktreeProjectId: ProjectId.make("project-0") });
+        assert.deepEqual(detectCalls, [{ cwd }]);
+      }).pipe(
+        Effect.provide(
+          layer({
+            workspaceRoot,
+            baseDir,
+            projectRoots: [projectRoot],
+            registeredWorktree,
+            detectCalls,
+          }),
+        ),
+      );
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
   it.effect("rejects diff preview cwd outside the configured workspace roots", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const workspaceRoot = yield* fs.makeTempDirectoryScoped({ prefix: "upcode-review-workspace-" });
+      const workspaceRoot = yield* fs.makeTempDirectoryScoped({
+        prefix: "upcode-review-workspace-",
+      });
       const outsideRoot = yield* fs.makeTempDirectoryScoped({ prefix: "upcode-review-outside-" });
       const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "upcode-review-base-" });
       const detectCalls: Array<{ readonly cwd: string }> = [];
@@ -93,7 +138,9 @@ describe("ReviewService", () => {
   it.effect("attributes file-content workspace violations to the file-content operation", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const workspaceRoot = yield* fs.makeTempDirectoryScoped({ prefix: "upcode-review-workspace-" });
+      const workspaceRoot = yield* fs.makeTempDirectoryScoped({
+        prefix: "upcode-review-workspace-",
+      });
       const outsideRoot = yield* fs.makeTempDirectoryScoped({ prefix: "upcode-review-outside-" });
       const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "upcode-review-base-" });
       const detectCalls: Array<{ readonly cwd: string }> = [];
@@ -126,9 +173,13 @@ describe("ReviewService", () => {
   it.effect("allows previous custom worktree locations but never a filesystem root", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const workspaceRoot = yield* fs.makeTempDirectoryScoped({ prefix: "upcode-review-workspace-" });
+      const workspaceRoot = yield* fs.makeTempDirectoryScoped({
+        prefix: "upcode-review-workspace-",
+      });
       const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "upcode-review-base-" });
-      const previous = yield* fs.makeTempDirectoryScoped({ prefix: "upcode-review-old-worktrees-" });
+      const previous = yield* fs.makeTempDirectoryScoped({
+        prefix: "upcode-review-old-worktrees-",
+      });
       const outsideRoot = yield* fs.makeTempDirectoryScoped({ prefix: "upcode-review-outside-" });
 
       const result = yield* Effect.gen(function* () {
@@ -161,7 +212,9 @@ describe("ReviewService", () => {
   it.effect("allows registered project roots outside the server cwd", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const workspaceRoot = yield* fs.makeTempDirectoryScoped({ prefix: "upcode-review-workspace-" });
+      const workspaceRoot = yield* fs.makeTempDirectoryScoped({
+        prefix: "upcode-review-workspace-",
+      });
       const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "upcode-review-base-" });
       // Stands in for a project on another drive than the server's home cwd.
       const projectRoot = yield* fs.makeTempDirectoryScoped({ prefix: "upcode-review-project-" });
@@ -193,7 +246,9 @@ describe("ReviewService", () => {
   it.effect("allows diff preview cwd inside the configured workspace root", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const workspaceRoot = yield* fs.makeTempDirectoryScoped({ prefix: "upcode-review-workspace-" });
+      const workspaceRoot = yield* fs.makeTempDirectoryScoped({
+        prefix: "upcode-review-workspace-",
+      });
       const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "upcode-review-base-" });
       const detectCalls: Array<{ readonly cwd: string }> = [];
 
@@ -211,7 +266,9 @@ describe("ReviewService", () => {
   it.effect("preserves unexpected path-resolution failures", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const workspaceRoot = yield* fs.makeTempDirectoryScoped({ prefix: "upcode-review-workspace-" });
+      const workspaceRoot = yield* fs.makeTempDirectoryScoped({
+        prefix: "upcode-review-workspace-",
+      });
       const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "upcode-review-base-" });
       const invalidCwd = `${workspaceRoot}\0invalid`;
       const detectCalls: Array<{ readonly cwd: string }> = [];
