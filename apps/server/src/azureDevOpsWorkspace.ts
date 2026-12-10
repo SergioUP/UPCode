@@ -417,27 +417,31 @@ export const make = Effect.gen(function* () {
    * both its position and its colour, which keeps the columns stable across reads.
    * A project that fails contributes nothing instead of breaking the whole board.
    */
-  const listWorkItemStates = (projects: readonly string[], type: string) =>
+  const listWorkItemStates = (projects: readonly string[], type: string, includeProjects = false) =>
     Effect.gen(function* () {
       const typeName = type.trim();
       const names = [...new Set(projects.map((project) => project.trim()))]
         .filter((project) => project.length > 0)
-        .slice(0, 40);
+        .slice(0, includeProjects ? 100 : 40);
       if (!typeName || names.length === 0) return [];
-      const perProject = yield* Effect.all(
-        names.map((project) => loadStates(project, typeName)),
+      const perProject = yield* Effect.forEach(
+        names,
+        (project) =>
+          loadStates(project, typeName).pipe(Effect.map((states) => ({ project, states }))),
         { concurrency: 4 },
       );
-      const merged: Array<{ name: string; color: string; category: string }> = [];
-      const seen = new Set<string>();
-      for (const states of perProject) {
+      const merged = new Map<
+        string,
+        { name: string; color: string; category: string; projects?: string[] }
+      >();
+      for (const { project, states } of perProject) {
         for (const state of states) {
-          if (seen.has(state.name)) continue;
-          seen.add(state.name);
-          merged.push(state);
+          const existing = merged.get(state.name);
+          if (existing) existing.projects?.push(project);
+          else merged.set(state.name, includeProjects ? { ...state, projects: [project] } : state);
         }
       }
-      return merged;
+      return [...merged.values()];
     });
   /**
    * Sprints travel with the items: the calendar and the sprint selector read the

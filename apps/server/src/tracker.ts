@@ -33,28 +33,41 @@ export const make = Effect.gen(function* () {
     Effect.orElseSucceed((): TrackerProvider => "azure"),
   );
 
-  /** Runs the Jira implementation only when the section is switched to it. */
   const dispatch = <A>(
     onAzure: () => Effect.Effect<A, TrackerError>,
     onJira: () => Effect.Effect<A, TrackerError>,
+    override?: "azure",
   ): Effect.Effect<A, TrackerError> =>
-    provider.pipe(Effect.flatMap((current) => (current === "jira" ? onJira() : onAzure())));
+    override === "azure"
+      ? onAzure()
+      : provider.pipe(Effect.flatMap((current) => (current === "jira" ? onJira() : onAzure())));
 
   return {
-    config: dispatch<{ organization: string; connected: boolean }>(
-      () => azure.config,
-      () => jira.config,
-    ),
-    listProjects: dispatch<ReadonlyArray<AzureDevOpsProject>>(
-      () => azure.listProjects,
-      () => jira.listProjects,
-    ),
+    config: (
+      override?: "azure",
+    ): Effect.Effect<
+      { organization: string; connected: boolean; provider?: "azure" },
+      TrackerError
+    > =>
+      override === "azure"
+        ? azure.config.pipe(Effect.map((config) => ({ ...config, provider: override })))
+        : dispatch(
+            () => azure.config,
+            () => jira.config,
+          ),
+    listProjects: (override?: "azure") =>
+      dispatch<ReadonlyArray<AzureDevOpsProject>>(
+        () => azure.listProjects,
+        () => jira.listProjects,
+        override,
+      ),
     listWorkItems: (
       project: string | undefined,
       assignedToMe: boolean,
       query?: string,
       type?: string,
       iteration?: string,
+      override?: "azure",
     ) =>
       dispatch<ReadonlyArray<AzureDevOpsWorkItem>>(
         () => azure.listWorkItems(project, assignedToMe, query, type, iteration),
@@ -64,23 +77,27 @@ export const make = Effect.gen(function* () {
             assignedToMe,
             ...(query ? { query } : {}),
           }),
+        override,
       ),
-    listWorkItemStates: (projects: ReadonlyArray<string>, type: string) =>
+    listWorkItemStates: (projects: ReadonlyArray<string>, type: string, override?: "azure") =>
       dispatch<ReadonlyArray<AzureDevOpsWorkItemStateOption>>(
-        () => azure.listWorkItemStates(projects, type),
+        () => azure.listWorkItemStates(projects, type, override === "azure"),
         () => jira.listWorkItemStates(projects, type),
+        override,
       ),
     listAssignedWorkItems: () =>
       dispatch<ReadonlyArray<AzureDevOpsWorkItem>>(
         () => azure.listAssignedWorkItems(),
         () => jira.listAssignedWorkItems(),
       ),
-    getWorkItem: (project: string, id: number) =>
+    getWorkItem: (project: string, id: number, override?: "azure") =>
       dispatch<AzureDevOpsWorkItem>(
         () => azure.getWorkItem(project, id),
         () => jira.getWorkItem(project, id),
+        override,
       ),
     updateWorkItem: (input: {
+      provider?: "azure";
       project: string;
       id: number;
       comment?: string;
@@ -102,6 +119,7 @@ export const make = Effect.gen(function* () {
             ...(input.title === undefined ? {} : { title: input.title }),
             ...(input.description === undefined ? {} : { description: input.description }),
           }),
+        input.provider,
       ),
     /** Repositories and pull requests are Azure's alone; Jira mode never reads them here. */
     listRepositories: azure.listRepositories,

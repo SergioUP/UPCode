@@ -107,6 +107,11 @@ are a reviewer; select **Todas** to see all open pull requests. Project and repo
 remembered when you return.
 The Activity view lists creation events for currently open pull requests.
 
+In **DevOps → Tablero**, enable **Mis tareas** to create and move personal cards alongside Azure
+DevOps work items. Open a personal card to set its priority and due date, track subtasks, or leave
+notes. The card and its details stay in the current browser or desktop profile. If a column is
+removed from the project's workflow, open the card from **Sin columna** and choose a new column.
+
 ### GitCafe
 
 Install the GitCafe CLI and sign in:

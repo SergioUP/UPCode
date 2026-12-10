@@ -833,18 +833,24 @@ const azureReadError = Schema.Union([
   EnvironmentAuthorizationError,
 ]);
 const AzureProjectInput = Schema.Struct({ project: TrimmedNonEmptyString });
+const AzureTrackerOverride = { provider: Schema.optionalKey(Schema.Literal("azure")) };
 const WsAzureDevOpsConfigRpc = Rpc.make(WS_METHODS.azureDevOpsConfig, {
-  payload: Schema.Struct({}),
-  success: Schema.Struct({ organization: Schema.String, connected: Schema.Boolean }),
+  payload: Schema.Struct(AzureTrackerOverride),
+  success: Schema.Struct({
+    organization: Schema.String,
+    connected: Schema.Boolean,
+    ...AzureTrackerOverride,
+  }),
   error: azureReadError,
 });
 const WsAzureDevOpsListProjectsRpc = Rpc.make(WS_METHODS.azureDevOpsListProjects, {
-  payload: Schema.Struct({}),
+  payload: Schema.Struct(AzureTrackerOverride),
   success: Schema.Array(AzureDevOpsProject),
   error: azureReadError,
 });
 const WsAzureDevOpsListWorkItemsRpc = Rpc.make(WS_METHODS.azureDevOpsListWorkItems, {
   payload: Schema.Struct({
+    ...AzureTrackerOverride,
     /**
      * Omitted means every project of the organisation, which is what the tasks view
      * needs: one ordered list across projects, not N lists to stitch.
@@ -867,6 +873,7 @@ const WsAzureDevOpsListWorkItemsRpc = Rpc.make(WS_METHODS.azureDevOpsListWorkIte
  */
 const WsAzureDevOpsListWorkItemStatesRpc = Rpc.make(WS_METHODS.azureDevOpsListWorkItemStates, {
   payload: Schema.Struct({
+    ...AzureTrackerOverride,
     projects: Schema.Array(TrimmedNonEmptyString),
     /** Work-item type display name, such as `Sub Tarea`. */
     type: TrimmedNonEmptyString,
@@ -890,7 +897,7 @@ const WsAzureDevOpsAzCliOpenRpc = Rpc.make(WS_METHODS.azureDevOpsAzCliOpen, {
   error: azureReadError,
 });
 const WsAzureDevOpsGetWorkItemRpc = Rpc.make(WS_METHODS.azureDevOpsGetWorkItem, {
-  payload: Schema.Struct({ ...AzureProjectInput.fields, id: Schema.Int }),
+  payload: Schema.Struct({ ...AzureTrackerOverride, ...AzureProjectInput.fields, id: Schema.Int }),
   success: AzureDevOpsWorkItem,
   error: azureReadError,
 });
@@ -924,6 +931,7 @@ const WsAzureDevOpsGetPullRequestDetailRpc = Rpc.make(WS_METHODS.azureDevOpsGetP
 });
 const WsAzureDevOpsUpdateWorkItemRpc = Rpc.make(WS_METHODS.azureDevOpsUpdateWorkItem, {
   payload: Schema.Struct({
+    ...AzureTrackerOverride,
     ...AzureProjectInput.fields,
     id: Schema.Int,
     comment: Schema.optionalKey(Schema.String),

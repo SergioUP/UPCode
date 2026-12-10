@@ -6,6 +6,7 @@ import { Button } from "../ui/button";
 import { DialogContent, DialogFooter, DialogHeader, DialogPanel, DialogTitle } from "../ui/dialog";
 import { WORK_ITEM_HTML_CLASS, workItemHtml } from "../chat/workItemHtml";
 import { AssigneeAvatar, LabelChip, StatePill } from "./IssueCard";
+import { IssueTitleInput } from "./IssueTitleInput";
 import { iterationName, stateHex, type IssueSprint } from "./issueVisuals";
 
 type Notice = { tone: "ok" | "error"; text: string };
@@ -121,12 +122,7 @@ export function IssueDetail({
           </span>
         </span>
         <DialogTitle>
-          <input
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            aria-label="Título"
-            className="w-full rounded border border-transparent bg-transparent px-1 py-0.5 text-xl font-semibold outline-none hover:border-border focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
-          />
+          <IssueTitleInput value={title} onChange={(event) => setTitle(event.target.value)} />
         </DialogTitle>
       </DialogHeader>
 

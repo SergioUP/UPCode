@@ -9,8 +9,7 @@ import { Label } from "../ui/label";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 
 /**
- * Which tracker the tasks section talks to. Azure keeps the section exactly as
- * it was; Jira sends work items through its own REST client.
+ * Chooses the provider for the task views outside the Azure board.
  */
 export function TaskTrackerSettings() {
   const settings = useScopedSettings();
@@ -31,8 +30,8 @@ export function TaskTrackerSettings() {
         <div className="min-w-0 space-y-1">
           <span className="text-sm font-medium">{target.title}</span>
           <p className="max-w-2xl text-xs leading-relaxed text-muted-foreground">
-            De dónde salen las tareas de la sección DevOps. Azure es lo de siempre; Jira usa
-            proyectos como espacios, las columnas de su board y transiciones al mover tarjetas.
+            Elige el proveedor de las vistas Tareas, Lista y Calendario. El tablero usa Azure
+            DevOps.
           </p>
         </div>
         <ToggleGroup

@@ -3181,8 +3181,8 @@ const layerWsRpcUpango = () =>
       return ServerWsRpcGroupUpango.of({
         [WS_METHODS.vaultGraphScan]: (input) => vaultGraphScanner.scan(input),
         [WS_METHODS.sshTestServer]: (input) => sshServerService.test(input.server),
-        [WS_METHODS.azureDevOpsConfig]: () => tracker.config,
-        [WS_METHODS.azureDevOpsListProjects]: () => tracker.listProjects,
+        [WS_METHODS.azureDevOpsConfig]: (input) => tracker.config(input.provider),
+        [WS_METHODS.azureDevOpsListProjects]: (input) => tracker.listProjects(input.provider),
         [WS_METHODS.azureDevOpsListWorkItems]: (input) =>
           tracker.listWorkItems(
             input.project,
@@ -3190,16 +3190,17 @@ const layerWsRpcUpango = () =>
             input.query,
             input.type,
             input.iteration,
+            input.provider,
           ),
         [WS_METHODS.azureDevOpsMyWorkItems]: () => tracker.listAssignedWorkItems(),
         [WS_METHODS.azureDevOpsListWorkItemStates]: (input) =>
-          tracker.listWorkItemStates(input.projects, input.type),
+          tracker.listWorkItemStates(input.projects, input.type, input.provider),
         [WS_METHODS.azureDevOpsAzCliStatus]: () => azureDevOpsAzCli.status(),
         [WS_METHODS.azureDevOpsAzCliOpen]: () => azureDevOpsAzCli.open(),
         [WS_METHODS.incidentsList]: () => incidentStore.list(),
         [WS_METHODS.incidentsMutate]: (input) => incidentStore.mutateAll(input),
         [WS_METHODS.azureDevOpsGetWorkItem]: (input) =>
-          tracker.getWorkItem(input.project, input.id),
+          tracker.getWorkItem(input.project, input.id, input.provider),
         [WS_METHODS.azureDevOpsListRepositories]: (input) =>
           tracker.listRepositories(input.project),
         [WS_METHODS.azureDevOpsListBranches]: (input) =>

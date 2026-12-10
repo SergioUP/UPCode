@@ -8,11 +8,15 @@ import {
   LayoutGridIcon,
   ListIcon,
   ListTodoIcon,
+  PlusIcon,
   SearchIcon,
 } from "lucide-react";
+import * as Schema from "effect/Schema";
 import { useEffect, useMemo, useState } from "react";
 
+import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useEnvironmentSettings } from "../../hooks/useSettings";
+import { randomUUID } from "../../lib/utils";
 import { azureDevOps } from "../../state/azureDevOps";
 import { usePrimaryEnvironmentId } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
@@ -23,6 +27,7 @@ import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogPanel, DialogTitle } from "../ui/dialog";
 import { RefreshIcon } from "../ui/refresh-icon";
+import { Switch } from "../ui/switch";
 import { useNavigateToMainApp } from "../sidebar/mainAppLocation";
 import { azureWorkItemFailureNotice } from "../chat/azureWorkItemNotice";
 import { IssueBoard } from "./IssueBoard";
@@ -30,6 +35,14 @@ import { IssueCalendar } from "./IssueCalendar";
 import { IssueDetail, type IssueDetailChanges } from "./IssueDetail";
 import { IssueList } from "./IssueList";
 import { IssueTasks } from "./IssueTasks";
+import { PersonalTaskDialog } from "./PersonalTaskDialog";
+import {
+  filterPersonalTasks,
+  personalStateOptions,
+  usePersonalTasks,
+  type PersonalTask,
+  type PersonalTaskFields,
+} from "./personalTasks";
 import {
   ISSUE_WORK_ITEM_TYPE,
   monthLabel,
@@ -51,16 +64,34 @@ const VIEWS: ReadonlyArray<{ key: View; label: string; icon: typeof ListIcon }> 
 const VIEW_STORAGE_KEY = "upcode:issues:view";
 const DENSITY_STORAGE_KEY = "upcode:issues:density";
 const MONTH_STORAGE_KEY = "upcode:issues:month";
+const AZURE_BOARD_PROVIDER = { provider: "azure" } as const;
 
 /** Comfortable is Jira-like; compact fits every column on a laptop screen. */
 type Density = "comoda" | "compacta";
+
+function readViewPreference(key: string) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeViewPreference(key: string, value: string) {
+  try {
+    if (value) localStorage.setItem(key, value);
+    else localStorage.removeItem(key);
+  } catch {
+    // View preferences are optional when browser storage is blocked.
+  }
+}
 
 /**
  * One project and one view at a time; both stick, because the first project ADO
  * answers with is rarely the one you work in.
  */
 function readStoredView(): View {
-  const stored = localStorage.getItem(VIEW_STORAGE_KEY);
+  const stored = readViewPreference(VIEW_STORAGE_KEY);
   return stored === "tasks" || stored === "list" || stored === "calendar" || stored === "board"
     ? stored
     : "board";
@@ -83,9 +114,6 @@ function IssuesHeader({ subtitle }: { readonly subtitle?: string }) {
 
 export function IssuesPage() {
   const environmentId = usePrimaryEnvironmentId();
-  const config = useEnvironmentQuery(
-    environmentId ? azureDevOps.config({ environmentId, input: {} }) : null,
-  );
 
   if (!environmentId) {
     return (
@@ -98,51 +126,18 @@ export function IssuesPage() {
     );
   }
 
-  if (config.data?.connected !== true) {
-    return (
-      <SidebarInset className="min-w-0">
-        <IssuesHeader subtitle="Sin conectar" />
-        <main className="p-5">
-          <div className="mx-auto max-w-xl space-y-3 rounded-lg border p-4">
-            <h2 className="font-medium">Azure DevOps no está listo</h2>
-            <p className="text-sm text-muted-foreground">
-              {config.isPending
-                ? "Comprobando la configuración…"
-                : (config.error ??
-                  "Hacen falta la organización y el token en Ajustes. Se guardan al pegarlos.")}
-            </p>
-            <div className="flex gap-3 text-sm">
-              <Link to="/settings/source-control" className="underline">
-                Abrir Ajustes → Source control
-              </Link>
-              <button type="button" className="underline" onClick={() => config.refresh()}>
-                Comprobar de nuevo
-              </button>
-            </div>
-          </div>
-        </main>
-      </SidebarInset>
-    );
-  }
-
-  return <IssuesWorkspace environmentId={environmentId} organization={config.data.organization} />;
+  return <IssuesWorkspace key={environmentId} environmentId={environmentId} />;
 }
 
-function IssuesWorkspace({
-  environmentId,
-  organization,
-}: {
-  readonly environmentId: EnvironmentId;
-  readonly organization: string;
-}) {
+function IssuesWorkspace({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const [project, setProject] = useState("");
   const [view, setView] = useState<View>(readStoredView);
   const [density, setDensity] = useState<Density>(() =>
-    localStorage.getItem(DENSITY_STORAGE_KEY) === "compacta" ? "compacta" : "comoda",
+    readViewPreference(DENSITY_STORAGE_KEY) === "compacta" ? "compacta" : "comoda",
   );
   const [assignedToMe, setAssignedToMe] = useState(true);
   const [iteration, setIteration] = useState("");
-  const [month, setMonth] = useState(() => localStorage.getItem(MONTH_STORAGE_KEY) ?? "");
+  const [month, setMonth] = useState(() => readViewPreference(MONTH_STORAGE_KEY) ?? "");
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -153,34 +148,60 @@ function IssuesWorkspace({
   const [detailNotice, setDetailNotice] = useState<Notice>(null);
   const [savingDetail, setSavingDetail] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const [personalEnabled, setPersonalEnabled] = useLocalStorage(
+    `upcode:issues:personal:v1:${encodeURIComponent(environmentId)}:enabled`,
+    false,
+    Schema.Boolean,
+  );
+  const [personalEditor, setPersonalEditor] = useState<"new" | { id: string } | null>(null);
+  const personal = usePersonalTasks(environmentId);
+  const personalTask =
+    typeof personalEditor === "object" && personalEditor !== null
+      ? personal.tasks.find((task) => task.id === personalEditor.id)
+      : undefined;
+  const board = view === "board";
+  const showPersonal = board && personalEnabled;
+  const providerInput = board ? AZURE_BOARD_PROVIDER : {};
+  const trackerProvider = useEnvironmentSettings(
+    environmentId,
+    (settings) => settings.trackerProvider,
+  );
+  const trackerName = board || trackerProvider === "azure" ? "Azure DevOps" : "Jira";
+  const config = useEnvironmentQuery(azureDevOps.config({ environmentId, input: providerInput }));
+  // Older remote servers may ignore the provider override and use their configured tracker.
+  const missingAzureOverride =
+    board && config.data?.connected === true && config.data.provider !== "azure";
+  const connected = config.data?.connected === true && !missingAzureOverride;
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 60_000);
     return () => clearInterval(timer);
   }, []);
   useEffect(() => {
-    localStorage.setItem(VIEW_STORAGE_KEY, view);
+    writeViewPreference(VIEW_STORAGE_KEY, view);
   }, [view]);
   useEffect(() => {
-    localStorage.setItem(DENSITY_STORAGE_KEY, density);
+    writeViewPreference(DENSITY_STORAGE_KEY, density);
   }, [density]);
   useEffect(() => {
-    if (month) localStorage.setItem(MONTH_STORAGE_KEY, month);
-    else localStorage.removeItem(MONTH_STORAGE_KEY);
+    writeViewPreference(MONTH_STORAGE_KEY, month);
   }, [month]);
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(search.trim()), 300);
     return () => clearTimeout(timer);
   }, [search]);
 
-  const projects = useEnvironmentQuery(azureDevOps.projects({ environmentId, input: {} }));
+  const projects = useEnvironmentQuery(
+    connected ? azureDevOps.projects({ environmentId, input: providerInput }) : null,
+  );
   const selectedProject = view === "board" ? project : project || projects.data?.[0]?.name || "";
   const allProjectsBoard = view === "board" && !selectedProject;
   const workItems = useEnvironmentQuery(
-    selectedProject || allProjectsBoard
+    connected && (selectedProject || allProjectsBoard)
       ? azureDevOps.workItems({
           environmentId,
           input: {
+            ...providerInput,
             ...(selectedProject ? { project: selectedProject } : {}),
             assignedToMe,
             type: ISSUE_WORK_ITEM_TYPE,
@@ -195,10 +216,15 @@ function IssuesWorkspace({
    * sprint selector still offers the sprints this filter hides.
    */
   const catalogue = useEnvironmentQuery(
-    selectedProject
+    connected && selectedProject
       ? azureDevOps.workItems({
           environmentId,
-          input: { project: selectedProject, assignedToMe: false, type: ISSUE_WORK_ITEM_TYPE },
+          input: {
+            ...providerInput,
+            project: selectedProject,
+            assignedToMe: false,
+            type: ISSUE_WORK_ITEM_TYPE,
+          },
         })
       : null,
   );
@@ -218,7 +244,7 @@ function IssuesWorkspace({
    * organisation-wide query on the server, not one list per project stitched here.
    */
   const everyProjectWorkItems = useEnvironmentQuery(
-    view === "tasks"
+    connected && view === "tasks"
       ? azureDevOps.workItems({
           environmentId,
           input: {
@@ -250,14 +276,10 @@ function IssuesWorkspace({
     [month, visibleItems],
   );
   const sprints = useMemo(() => sprintsFromItems(catalogue.data ?? items), [catalogue.data, items]);
-  /**
-   * The board's columns are the states ADO defines for the type, and the existing
-   * work-item read already returns them ordered and coloured. Any item of the type
-   * carries the same list, so the board borrows the first one.
-   */
+  // The list and calendar borrow the selected project's colors from an existing item.
   const columnSourceId = items[0]?.id ?? catalogue.data?.[0]?.id ?? null;
   const columnSource = useEnvironmentQuery(
-    selectedProject && columnSourceId !== null
+    connected && !board && selectedProject && columnSourceId !== null
       ? azureDevOps.workItem({
           environmentId,
           input: { project: selectedProject, id: columnSourceId },
@@ -265,32 +287,36 @@ function IssuesWorkspace({
       : null,
   );
   const states = columnSource.data?.states ?? [];
-  /**
-   * The all-projects board and the tasks view read every project at once, so no
-   * single process can lend them a column list or a colour: borrowing it from the
-   * first project left every column grey and in arrival order. Asking each project
-   * for the type's states restores ADO's own order and palette; the server merges
-   * them by name and the first project that defines a state owns its colour.
-   */
+  // A board can be empty, so fetch its workflow directly from the selected projects.
   const projectNames = useMemo(
     () => (projects.data ?? []).flatMap((project) => (project.name ? [project.name] : [])),
     [projects.data],
   );
+  const projectsForStates = board && selectedProject ? [selectedProject] : projectNames;
   const everyProjectStates = useEnvironmentQuery(
-    (allProjectsBoard || view === "tasks") && projectNames.length > 0
+    connected && (board || view === "tasks") && projectsForStates.length > 0
       ? azureDevOps.workItemStates({
           environmentId,
-          input: { projects: projectNames, type: ISSUE_WORK_ITEM_TYPE },
+          input: {
+            ...providerInput,
+            projects: projectsForStates,
+            type: ISSUE_WORK_ITEM_TYPE,
+          },
         })
       : null,
   );
-  const statePalette =
-    allProjectsBoard || view === "tasks" ? (everyProjectStates.data ?? states) : states;
+  const statePalette = board || view === "tasks" ? (everyProjectStates.data ?? states) : states;
+  const personalItems = showPersonal
+    ? filterPersonalTasks(personal.tasks, selectedProject, search)
+    : [];
+  const projectOptions = showPersonal
+    ? [...new Set([...projectNames, ...personal.tasks.map((task) => task.project)])]
+    : projectNames;
   const detail = useEnvironmentQuery(
-    activeProject && selectedId !== null
+    connected && activeProject && selectedId !== null
       ? azureDevOps.workItem({
           environmentId,
-          input: { project: activeProject, id: selectedId },
+          input: { ...providerInput, project: activeProject, id: selectedId },
         })
       : null,
   );
@@ -322,7 +348,7 @@ function IssuesWorkspace({
   const write = async (input: IssueDetailChanges & { id: number }) =>
     await updateWorkItem({
       environmentId,
-      input: { project: activeProject, ...input },
+      input: { ...providerInput, project: activeProject, ...input },
     });
 
   const moveIssue = async (itemId: number, itemProject: string, state: string) => {
@@ -330,7 +356,7 @@ function IssuesWorkspace({
     setBusyIds((current) => new Set(current).add(itemId));
     const result = await updateWorkItem({
       environmentId,
-      input: { project: itemProject, id: itemId, state },
+      input: { ...AZURE_BOARD_PROVIDER, project: itemProject, id: itemId, state },
     });
     setBusyIds((current) => {
       const next = new Set(current);
@@ -367,7 +393,7 @@ function IssuesWorkspace({
     const result = await write({ ...changes, id: itemId });
     setSavingDetail(false);
     if (result._tag === "Success") {
-      setDetailNotice({ tone: "ok", text: "Publicado en Azure DevOps." });
+      setDetailNotice({ tone: "ok", text: `Publicado en ${trackerName}.` });
       detail.refresh();
       workItems.refresh();
       everyProjectWorkItems.refresh();
@@ -392,9 +418,43 @@ function IssuesWorkspace({
     setSelectedId(itemId);
   };
 
+  const changeView = (next: View) => {
+    if (next === view) return;
+    if (trackerProvider === "jira" && board !== (next === "board")) {
+      setProject("");
+      setIteration("");
+      setBoardNotice(null);
+      setSelectedId(null);
+      setDetailProject("");
+    }
+    setView(next);
+  };
+
+  const savePersonal = (fields: PersonalTaskFields) => {
+    if (personalTask) personal.update(personalTask.id, fields);
+    else {
+      const createdAt = Date.now();
+      personal.save({ ...fields, id: randomUUID(), createdAt, updatedAt: createdAt });
+    }
+    setPersonalEditor(null);
+  };
+
+  const movePersonal = (task: PersonalTask, state: string) => {
+    if (!personalStateOptions(statePalette, task.project).some((option) => option.name === state))
+      return;
+    try {
+      personal.update(task.id, { state });
+      setBoardNotice(null);
+    } catch {
+      setBoardNotice({ tone: "error", text: "No se pudo mover la tarea personal." });
+    }
+  };
+
   return (
     <SidebarInset className="min-w-0">
-      <IssuesHeader subtitle={`${organization} · ${ISSUE_WORK_ITEM_TYPE}`} />
+      <IssuesHeader
+        subtitle={connected ? `${config.data.organization} · ${ISSUE_WORK_ITEM_TYPE}` : trackerName}
+      />
 
       <div className="flex h-[calc(100dvh-var(--workspace-topbar-height))] min-h-0 min-w-0 flex-col md:flex-row">
         <nav
@@ -407,7 +467,7 @@ function IssuesWorkspace({
                 key={key}
                 type="button"
                 aria-current={view === key}
-                onClick={() => setView(key)}
+                onClick={() => changeView(key)}
                 className={`flex items-center gap-2 rounded px-2 py-1.5 text-sm transition-colors ${
                   view === key
                     ? "bg-accent text-foreground"
@@ -460,9 +520,9 @@ function IssuesWorkspace({
                   className="rounded border bg-background px-1.5 py-1 text-xs outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
                 >
                   {view === "board" ? <option value="">Todos los proyectos</option> : null}
-                  {(projects.data ?? []).map((entry) => (
-                    <option key={entry.id} value={entry.name}>
-                      {entry.name}
+                  {projectOptions.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
                     </option>
                   ))}
                 </select>
@@ -498,7 +558,34 @@ function IssuesWorkspace({
           </label>
 
           {view === "board" ? (
-            <div className="flex flex-col gap-1">
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  id="issues-personal-label"
+                  htmlFor="issues-personal-toggle"
+                  className="text-xs font-medium"
+                >
+                  Mis tareas
+                </label>
+                <Switch
+                  id="issues-personal-toggle"
+                  aria-labelledby="issues-personal-label"
+                  size="sm"
+                  checked={personalEnabled}
+                  onCheckedChange={setPersonalEnabled}
+                />
+              </div>
+              {showPersonal ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={personal.unavailable || projectOptions.length === 0}
+                  onClick={() => setPersonalEditor("new")}
+                >
+                  <PlusIcon className="size-3.5" />
+                  Nueva tarea
+                </Button>
+              ) : null}
               <span className="text-3xs uppercase tracking-wide text-muted-foreground">
                 Ancho del tablero
               </span>
@@ -533,7 +620,7 @@ function IssuesWorkspace({
                 type="search"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="#ID o título"
+                placeholder={showPersonal ? "#ID, título o etiqueta" : "#ID o título"}
                 className="w-full rounded border bg-background py-1 pl-7 pr-2 text-xs outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
               />
             </span>
@@ -544,6 +631,7 @@ function IssuesWorkspace({
               variant="ghost"
               size="sm"
               onClick={() => {
+                config.refresh();
                 workItems.refresh();
                 everyProjectWorkItems.refresh();
                 everyProjectStates.refresh();
@@ -555,19 +643,39 @@ function IssuesWorkspace({
               <RefreshIcon className="size-3.5" />
               Actualizar
             </Button>
-            <span>{freshness ? `Azure: datos de ${freshness}` : "Sin datos todavía"}</span>
+            <span>{freshness ? `${trackerName}: datos de ${freshness}` : "Sin datos todavía"}</span>
             <span className="font-mono">
-              {view === "tasks" ? tasksItems.length : items.length} tareas
+              {view === "tasks" ? tasksItems.length : items.length + personalItems.length} tareas
             </span>
           </div>
         </nav>
 
         <main className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 p-3">
+          {!connected || config.error ? (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-3 py-2 text-xs text-muted-foreground">
+              <span>
+                {config.isPending && !config.error
+                  ? `Comprobando la conexión con ${trackerName}…`
+                  : (config.error ??
+                    (missingAzureOverride
+                      ? "Actualiza el servidor de UPCode para consultar Azure DevOps en el tablero."
+                      : `${trackerName} no está configurado.`))}
+              </span>
+              <Link to="/settings/source-control" className="underline">
+                Abrir ajustes de conexión
+              </Link>
+            </div>
+          ) : null}
+          {board && personal.unavailable ? (
+            <p role="alert" className="text-xs text-destructive">
+              El almacenamiento de tareas personales no está disponible en este perfil.
+            </p>
+          ) : null}
           {stale || visibleError ? (
             <p className="flex items-center gap-2 rounded border border-destructive/40 bg-destructive/10 px-2 py-1 text-2xs text-destructive">
               <CircleAlertIcon className="size-3.5 shrink-0" />
               {stale
-                ? `Azure no responde ahora mismo; esto es lo último que se pudo leer (${freshness ?? "sin fecha"}).`
+                ? `${trackerName} no responde. Se muestran los últimos datos disponibles (${freshness ?? "sin fecha"}).`
                 : (visibleError ?? "")}
             </p>
           ) : null}
@@ -585,28 +693,33 @@ function IssuesWorkspace({
 
           {allProjectsBoard ? (
             <p className="text-xs text-muted-foreground">
-              Estados agrupados por nombre. Selecciona un proyecto para mover tareas entre estados.
+              Estados agrupados por nombre. Selecciona un proyecto para mover tarjetas de Azure
+              DevOps.
             </p>
           ) : null}
 
-          {view === "tasks" ? (
-            <IssueTasks
-              items={tasksItems}
-              states={statePalette}
-              now={now}
-              onOpen={(item) => openIssue(item.id, item.project)}
-            />
-          ) : view === "board" ? (
+          {board ? (
             <IssueBoard
               items={items}
               states={statePalette}
               allowMove={!allProjectsBoard}
+              showEmpty={connected && !workItems.isPending && !everyProjectStates.isPending}
               density={density}
               labelsFor={(item) => labelMap[azureDevOpsIssueKey(item.project, item.id)] ?? []}
               now={now}
               busyIds={busyIds}
               onOpen={(item) => openIssue(item.id, item.project)}
               onMove={(item, state) => void moveIssue(item.id, item.project, state)}
+              personalItems={personalItems}
+              onOpenPersonal={(task) => setPersonalEditor({ id: task.id })}
+              onMovePersonal={movePersonal}
+            />
+          ) : !connected ? null : view === "tasks" ? (
+            <IssueTasks
+              items={tasksItems}
+              states={statePalette}
+              now={now}
+              onOpen={(item) => openIssue(item.id, item.project)}
             />
           ) : view === "list" ? (
             <IssueList
@@ -629,6 +742,22 @@ function IssuesWorkspace({
         </main>
       </div>
 
+      {showPersonal && (personalEditor === "new" || personalTask) ? (
+        <PersonalTaskDialog
+          key={personalTask?.id ?? "new"}
+          task={personalTask ?? null}
+          projects={projectOptions}
+          selectedProject={selectedProject}
+          states={statePalette}
+          onClose={() => setPersonalEditor(null)}
+          onSave={savePersonal}
+          onDelete={(task) => {
+            personal.remove(task.id);
+            setPersonalEditor(null);
+          }}
+        />
+      ) : null}
+
       <Dialog
         open={selectedId !== null}
         onOpenChange={(open) => {
@@ -646,7 +775,7 @@ function IssuesWorkspace({
             <DialogPanel>
               {activeProject === ""
                 ? `No sé en qué proyecto vive la tarea #${selectedId}. Elige un proyecto en el filtro y vuelve a abrirla.`
-                : (detail.error ?? "Leyendo la tarea de Azure DevOps…")}
+                : (detail.error ?? `Leyendo la tarea de ${trackerName}…`)}
             </DialogPanel>
           </DialogContent>
         ) : null}
@@ -654,7 +783,10 @@ function IssuesWorkspace({
           <IssueDetail
             key={detailItem.id}
             item={detailItem}
-            states={detailItem.states ?? states}
+            states={
+              detailItem.states ??
+              (board ? personalStateOptions(statePalette, activeProject) : states)
+            }
             iterations={sprints}
             people={people}
             labels={labelsFor(detailItem.id)}

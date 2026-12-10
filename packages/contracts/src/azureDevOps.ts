@@ -25,6 +25,7 @@ export const AzureDevOpsWorkItemStateOption = Schema.Struct({
   name: Schema.String,
   color: Schema.String,
   category: Schema.String,
+  projects: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type AzureDevOpsWorkItemStateOption = typeof AzureDevOpsWorkItemStateOption.Type;
 export const AzureDevOpsWorkItemRelation = Schema.Struct({
