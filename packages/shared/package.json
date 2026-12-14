@@ -3,6 +3,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./testReport": {
+      "types": "./src/testReport.ts",
+      "import": "./src/testReport.ts"
+    },
     "./githubMarkdownLinks": {
       "types": "./src/githubMarkdownLinks.ts",
       "import": "./src/githubMarkdownLinks.ts"

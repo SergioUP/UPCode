@@ -5,6 +5,11 @@ import { animateVisual } from "../../appearance/animate";
 const GroupedRows = createContext(false);
 
 export type WorkLogStage =
+  | "sleep"
+  | "review"
+  | "hook"
+  | "image"
+  | "stopped"
   | "thinking"
   | "reading"
   | "coding"
@@ -15,6 +20,11 @@ export type WorkLogStage =
   | "completed"
   | "failed";
 const STAGE_LABELS: Record<WorkLogStage, string> = {
+  sleep: "Paused",
+  review: "Reviewing",
+  hook: "Running hook",
+  image: "Processing image",
+  stopped: "Stopped",
   thinking: "Thinking",
   reading: "Reading",
   coding: "Editing",
@@ -115,7 +125,10 @@ function WorkLogLine({ icon, label, trailing, wrapLabel, activityCard = false }:
       >
         {icon ? (
           activityCard ? (
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-primary/15 bg-primary/10">
+            <span
+              data-work-glyph=""
+              className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-primary/15 bg-primary/10"
+            >
               {icon}
             </span>
           ) : (
@@ -188,7 +201,7 @@ export function WorkLogRow({
       className={cn(
         className,
         activityCard &&
-          "my-0.5 rounded-lg border border-border/50 bg-muted/25 px-2 py-1.5 hover:bg-muted/45",
+          "@container my-0.5 rounded-lg border border-border/50 bg-muted/25 px-2 py-1.5 hover:bg-muted/45",
       )}
     >
       <WorkLogLine
@@ -222,6 +235,7 @@ export function WorkLogDetails({
       )}
       onClick={(event) => event.stopPropagation()}
       onPointerDown={(event) => event.stopPropagation()}
+      onKeyDown={(event) => event.stopPropagation()}
     >
       {children}
     </div>

@@ -427,6 +427,12 @@ function workLogEntryIsLocalCodeSearch(entry: WorkLogPresentationEntry): boolean
 
 export function toolGroupAction(entry: WorkLogPresentationEntry): ToolGroupAction {
   if (entry.itemType === "thread_created") return "thread-create";
+  const actions = entry.structuredPayload?.activity?.actions;
+  if (actions?.length) {
+    if (actions.every((action) => action.type === "search")) return "code-search";
+    if (actions.every((action) => action.type === "read" || action.type === "listFiles"))
+      return "read";
+  }
   const presentation = resolveWorkEntryToolPresentation(entry);
   if (presentation?.action !== undefined) return presentation.action;
   if (presentation?.icon === "browser") return "browser";
@@ -665,7 +671,8 @@ export function summarizeToolGroup(entries: ReadonlyArray<WorkLogPresentationEnt
   >();
   const sources = new Map<string, ToolActivitySource>();
   for (const entry of entries) {
-    const upcodeAction = resolveUPCodeMcpToolDefinition(workEntryToolName(entry))?.summaryAction ?? null;
+    const upcodeAction =
+      resolveUPCodeMcpToolDefinition(workEntryToolName(entry))?.summaryAction ?? null;
     if (entry.toolSource && upcodeAction === null) {
       sources.set(entry.toolSource.key, entry.toolSource);
       continue;
@@ -774,4 +781,66 @@ export function liveThoughtLine(markdown: string): string {
   // Cut after the first . ? or ! (plus a closing quote or paren) that a space follows.
   const end = /[.?!]["'”’)]?(?=\s)/.exec(text);
   return end ? text.slice(0, end.index + end[0].length) : text;
+}
+
+export function activityDuration(ms: number) {
+  if (ms < 1000) return ms + " ms";
+  if (ms < 60000) return Number((ms / 1000).toFixed(1)) + " s";
+  return Math.floor(ms / 60000) + "m " + Math.floor((ms % 60000) / 1000) + "s";
+}
+
+export function activityFacts(item: OrchestrationV2TurnItem) {
+  const activity = item.activity;
+  const report = activity?.tests;
+  return [
+    ...(report
+      ? [
+          report.passed != null ? report.passed + " passed" : null,
+          report.failed != null ? report.failed + " failed" : null,
+          report.skipped != null ? report.skipped + " skipped" : null,
+        ]
+      : []),
+    activity?.kind === "search" && activity.resultCount != null
+      ? activity.resultCount + " results"
+      : null,
+    activity?.durationMs != null ? activityDuration(activity.durationMs) : null,
+    activity?.kind === "mcp" ? activity.source : null,
+    activity?.detail,
+    activity?.interactions ? activity.interactions + " terminal interactions" : null,
+  ].filter((value): value is string => Boolean(value));
+}
+
+/** Only use a referenced result's own fields. Opaque connector responses keep the raw inspector. */
+export function toolResultSummary(output: unknown) {
+  if (!output || typeof output !== "object" || Array.isArray(output)) return null;
+  const field = (key: string) => {
+    const value: unknown = Reflect.get(output, key);
+    return typeof value === "string" && value.trim() ? value.trim().slice(0, 200) : null;
+  };
+  const title = field("title") ?? field("name") ?? field("summary");
+  const url = field("html_url") ?? field("url") ?? field("webUrl");
+  const status = field("state") ?? field("status");
+  const number = "number" in output && typeof output.number === "number" ? output.number : null;
+  if (!title && !status) return null;
+  return { title, status, number, url };
+}
+
+/** Keep the exact command in the inspector. Use a provider label only for homogeneous actions. */
+export function compactExecutionLabel(entry: WorkLogPresentationEntry) {
+  const item = entry.structuredPayload;
+  if (item?.type !== "command_execution") return null;
+  const actions = item.activity?.actions;
+  if (actions?.length && actions.every((action) => action.type === actions[0]?.type)) {
+    const first = actions[0]!;
+    const target =
+      first.type === "search" ? first.query : first.path?.split(/[\\/]/u).filter(Boolean).at(-1);
+    if (target && first.type !== "unknown") {
+      const verb =
+        first.type === "search" ? "Search" : first.type === "listFiles" ? "List" : "Read";
+      return verb + " · " + target + (actions.length > 1 ? " +" + (actions.length - 1) : "");
+    }
+  }
+  const ps = item.input.match(/^"[^"\r\n]*[\\/](?:powershell|pwsh)\.exe"\s+-Command\s+(.+)$/isu);
+  if (ps?.[1]) return "PowerShell · " + ps[1].trim().replace(/\s+/gu, " ").slice(0, 200);
+  return null;
 }

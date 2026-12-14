@@ -6,6 +6,9 @@ import { UPCODE_MCP_TOOL_NAMES } from "@upcode/shared/upcodeMcpToolPresentation"
 
 import {
   commandDetailRepeatsCommand,
+  compactExecutionLabel,
+  toolResultSummary,
+  activityFacts,
   extractCommandOutputText,
   liveThoughtLine,
   resolveViewedImageAsset,
@@ -47,6 +50,56 @@ function commandItem(
   };
 }
 
+describe("structured activity", () => {
+  it("uses homogeneous native actions, keeping mixed commands intact", () => {
+    const entry: WorkLogPresentationEntry = {
+      id: "read",
+      label: "Command",
+      tone: "tool",
+      createdAt: "",
+      structuredPayload: commandItem({
+        activity: {
+          kind: "command",
+          actions: [
+            { type: "read", path: "/a/x.ts" },
+            { type: "read", path: "/b/y.ts" },
+          ],
+        },
+      }),
+    };
+    expect(compactExecutionLabel(entry)).toBe("Read · x.ts +1");
+    expect(toolGroupAction(entry)).toBe("read");
+    expect(
+      compactExecutionLabel({
+        ...entry,
+        structuredPayload: commandItem({
+          activity: {
+            kind: "command",
+            actions: [{ type: "read", path: "x" }, { type: "unknown" }],
+          },
+        }),
+      }),
+    ).toBeNull();
+  });
+  it("distinguishes a reported zero from a missing count and opaque results", () => {
+    expect(
+      activityFacts(
+        commandItem({
+          activity: { kind: "command", durationMs: 0, tests: { passed: 0, failed: 1 } },
+        }),
+      ),
+    ).toEqual(["0 passed", "1 failed", "0 ms"]);
+    expect(
+      toolResultSummary({
+        title: "Fix",
+        number: 3,
+        state: "open",
+        html_url: "https://example.com",
+      }),
+    ).toMatchObject({ number: 3, title: "Fix", status: "open" });
+    expect(toolResultSummary({ content: [{ type: "text", text: "body" }] })).toBeNull();
+  });
+});
 describe("workEntryIndicatesToolFailure", () => {
   const base = {
     id: "w1",

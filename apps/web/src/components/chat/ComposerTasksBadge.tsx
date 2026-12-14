@@ -48,6 +48,7 @@ function TaskSegments({
       {keyedTaskSteps(steps).map(({ key, step }) => (
         <span
           key={key}
+          data-execution-step={step.status}
           className={cn(
             "h-[3px] min-w-0 flex-1 rounded-full",
             step.status === "completed"
@@ -196,7 +197,7 @@ export const ComposerTasksContent = memo(function ComposerTasksContent({
                   )}
                 >
                   <span className="sr-only">{taskStatusLabels[step.status]}: </span>
-                  {step.step}
+                  <span data-plan-state={step.status}>{step.step}</span>
                 </ComposerBanner.Content>
                 <ComposerBanner.Actions>
                   <span

@@ -452,6 +452,11 @@ function SubagentTimelineLink(props: {
           <span className="min-w-0 truncate text-xs font-medium text-foreground">
             {props.title}
           </span>
+          {agent?.model ? (
+            <span className="max-w-[35%] truncate font-mono text-3xs text-muted-foreground">
+              {agent.model}
+            </span>
+          ) : null}
           {detail !== null && (props.event !== undefined || status !== "completed") ? (
             <span
               className={cn(
