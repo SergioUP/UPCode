@@ -195,6 +195,7 @@ export interface ThreadDetailScreenProps {
   readonly connectionStateLabel: EnvironmentConnectionPhase;
   /** Message sync status for the selected thread (drives the composer status pill). */
   readonly threadSyncStatus?: EnvironmentThreadStatus;
+  readonly threadSyncError?: string | null;
   /** Progressive history controls for oversized mobile thread opens. */
   readonly historyControls?: ThreadFeedHistoryControls;
   readonly activeThreadBusy: boolean;
@@ -468,6 +469,7 @@ export const ThreadDetailScreen = memo(function ThreadDetailScreen(props: Thread
   // not. Whether messages are already on screen decides the pill label: no
   // data yet → "Loading messages", cached data reconciling → "Syncing".
   const realThreadSyncLabel = (() => {
+    if (props.threadSyncError) return null;
     switch (props.threadSyncStatus) {
       case "empty":
       case "cached":
@@ -1303,6 +1305,9 @@ export const ThreadDetailScreen = memo(function ThreadDetailScreen(props: Thread
                       onDismiss={() => props.onDismissFeedback(submission.id)}
                     />
                   ))}
+                  {contentPresentationKind === "ready" && props.threadSyncError ? (
+                    <ComposerErrorNotice message={props.threadSyncError} />
+                  ) : null}
                   {composerError !== null ? (
                     <Animated.View
                       className="shrink-0"

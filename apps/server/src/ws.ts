@@ -835,10 +835,14 @@ export const subscribeOrchestrationV2Thread = Effect.fn("ws.orchestrationV2.subs
           ),
         );
 
-    const completionMarker =
-      input.requestCompletionMarker === true
-        ? Stream.make({ kind: "synchronized" as const })
-        : Stream.empty;
+    const initialItems = <A>(items: ReadonlyArray<A>) =>
+      // The WebSocket RPC waits for an ACK between chunks. Deliver the marker
+      // with the initial items so it arrives before that wait.
+      rpcInitialItems(
+        input.requestCompletionMarker === true
+          ? [...items, { kind: "synchronized" } as const]
+          : items,
+      );
 
     const snapshotThenLive = Effect.fn("ws.orchestrationV2.threadSnapshotThenLive")(function* () {
       const useBoundedSnapshot = shouldUseBoundedThreadSnapshot(input);
@@ -870,10 +874,7 @@ export const subscribeOrchestrationV2Thread = Effect.fn("ws.orchestrationV2.subs
             snapshotSequence,
             projection: projectThreadProjectionForWire(snapshot.projection),
           };
-      return Stream.concat(
-        Stream.concat(rpcInitialItems([snapshotItem]), completionMarker),
-        eventStreamFrom(snapshotSequence),
-      );
+      return Stream.concat(initialItems([snapshotItem]), eventStreamFrom(snapshotSequence));
     });
 
     // When the client already holds the projection (cached, or loaded over
@@ -947,10 +948,7 @@ export const subscribeOrchestrationV2Thread = Effect.fn("ws.orchestrationV2.subs
       if (plan.mode === "snapshot") {
         return yield* snapshotThenLive();
       }
-      return Stream.concat(
-        Stream.concat(rpcInitialItems(replay), completionMarker),
-        eventStreamFrom(highWater),
-      );
+      return Stream.concat(initialItems(replay), eventStreamFrom(highWater));
     }
 
     return yield* snapshotThenLive();

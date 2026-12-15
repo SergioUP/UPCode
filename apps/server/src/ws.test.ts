@@ -296,6 +296,17 @@ it.live.each(["thread", "shell"] as const)(
         stream: Stream.Stream<A, E, R>,
       ) =>
         stream.pipe(
+          Stream.mapArrayEffect((chunk, index) =>
+            Effect.sync(() => {
+              if (scope === "thread" && index === 0) {
+                assert.deepEqual(
+                  chunk.map((item) => item.kind),
+                  ["event", "synchronized"],
+                );
+              }
+              return chunk;
+            }),
+          ),
           Stream.tap((item) =>
             Effect.gen(function* () {
               if (item.kind !== "synchronized") return;

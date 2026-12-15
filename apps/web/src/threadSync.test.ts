@@ -9,6 +9,7 @@ describe("resolveThreadSyncPhase", () => {
         detailExists: false,
         shellExists: true,
         status: "synchronizing",
+        error: null,
       }),
     ).toBe("loading");
   });
@@ -19,6 +20,7 @@ describe("resolveThreadSyncPhase", () => {
         detailExists: true,
         shellExists: true,
         status: "cached",
+        error: null,
       }),
     ).toBe("syncing");
   });
@@ -29,6 +31,7 @@ describe("resolveThreadSyncPhase", () => {
         detailExists: false,
         shellExists: false,
         status: "empty",
+        error: null,
       }),
     ).toBeNull();
     expect(
@@ -36,6 +39,18 @@ describe("resolveThreadSyncPhase", () => {
         detailExists: true,
         shellExists: true,
         status: "live",
+        error: null,
+      }),
+    ).toBeNull();
+  });
+
+  it("leaves room for an error while cached messages stay visible", () => {
+    expect(
+      resolveThreadSyncPhase({
+        detailExists: true,
+        shellExists: true,
+        status: "cached",
+        error: "Could not synchronize messages. Retrying…",
       }),
     ).toBeNull();
   });
