@@ -94,11 +94,6 @@ export function projectTurnItemForWire(item: OrchestrationV2TurnItem): Orchestra
         ...(output?.trim() ? { outputOmitted: true } : {}),
       };
     }
-    case "web_search": {
-      if (item.activity?.kind !== "search" || !item.results?.length) return item;
-      const { results: _results, ...row } = item;
-      return { ...row, resultsOmitted: true };
-    }
     case "file_change": {
       // File identity and counts are enough for activity. Full diffs already
       // have a dedicated read path and remain intact in persistence.

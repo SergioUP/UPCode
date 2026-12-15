@@ -252,13 +252,12 @@ interface SubscriptionOptions<TTag extends EnvironmentSubscriptionRpcTag> {
   readonly resubscribe?: Stream.Stream<unknown, never, never>;
 }
 
-export function subscribeDynamicMapped<TTag extends EnvironmentSubscriptionRpcTag, A>(
+function subscribeDynamicMapped<TTag extends EnvironmentSubscriptionRpcTag, A>(
   tag: TTag,
   makeInput: (session: RpcSession) => Effect.Effect<EnvironmentRpcInput<TTag>>,
   mapStream: (
     session: RpcSession,
     stream: Stream.Stream<EnvironmentRpcStreamValue<TTag>, EnvironmentRpcStreamFailure<TTag>>,
-    input: EnvironmentRpcInput<TTag>,
   ) => Stream.Stream<A, EnvironmentRpcStreamFailure<TTag>>,
   options?: SubscriptionOptions<TTag>,
 ): Stream.Stream<
@@ -308,7 +307,7 @@ export function subscribeDynamicMapped<TTag extends EnvironmentSubscriptionRpcTa
                         method: tag,
                         input,
                       });
-                      const stream = mapStream(session, method(input), input).pipe(
+                      const stream = mapStream(session, method(input)).pipe(
                         Stream.onFirst(() =>
                           Effect.sync(() => {
                             expectedFailureRetries = 0;

@@ -43,7 +43,6 @@ import { DiffWorkerPoolProvider } from "../DiffWorkerPoolProvider";
 import { normalizeProviderPatch } from "./providerPatch";
 import { resolveExternalWebLinkHref } from "./externalLinkContextMenu";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
-import { ActivityDetails, StructuredResult } from "./ExecutionActivity";
 import { ShellCommandBlock } from "./ShellCommandBlock";
 
 interface V2ItemInspectorProps {
@@ -286,38 +285,23 @@ function FileChangeContent({
   if (files.length > 0) {
     return (
       <div className="space-y-2">
-        {files.map((file, index) => {
-          const change = changesWithDiff[index];
-          return (
-            <details
-              key={`${file.path}:${index}`}
-              open
-              className="overflow-hidden rounded-lg border border-border/60 bg-muted/15"
-            >
-              <summary className="flex cursor-pointer items-center gap-2 px-3 py-2 font-medium">
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
-                  <FileCodeIcon className="size-4" />
-                </span>
-                <span className="min-w-0 flex-1 break-all font-mono">
-                  {change?.oldPath
-                    ? formatWorkspaceRelativePath(change.oldPath, workspaceRoot) + " → "
-                    : null}
-                  {formatWorkspaceRelativePath(file.path, workspaceRoot)}
-                </span>
-                <span className="flex shrink-0 gap-2 font-mono text-2xs">
-                  {change?.operation}
-                  {change?.additions != null ? (
-                    <span className="text-success-foreground">+{change.additions}</span>
-                  ) : null}
-                  {change?.deletions != null ? (
-                    <span className="text-destructive-foreground">−{change.deletions}</span>
-                  ) : null}
-                </span>
-              </summary>
-              <PatchContent diff={file.diff} path={file.path} />
-            </details>
-          );
-        })}
+        {files.map((file, index) => (
+          <details
+            key={`${file.path}:${index}`}
+            open
+            className="overflow-hidden rounded-lg border border-border/60 bg-muted/15"
+          >
+            <summary className="flex cursor-pointer items-center gap-2 px-3 py-2 font-medium">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+                <FileCodeIcon className="size-4" />
+              </span>
+              <span className="min-w-0 break-all font-mono">
+                {formatWorkspaceRelativePath(file.path, workspaceRoot)}
+              </span>
+            </summary>
+            <PatchContent diff={file.diff} path={file.path} />
+          </details>
+        ))}
       </div>
     );
   }
@@ -443,11 +427,6 @@ function ToolCallBody(
   },
 ) {
   const call = toolCallLines({ command: props.command, args: props.args });
-  const [view, setView] = useState<"input" | "result">("result");
-  const tabs =
-    props.command === undefined &&
-    Boolean(props.output || props.images.length) &&
-    Boolean(call.args || call.argsText);
   return (
     <div className={cn("space-y-1.5", monoClassName)}>
       {call.command ? (
@@ -459,47 +438,28 @@ function ToolCallBody(
           <ShellCommandBlock command={call.command} />
         </div>
       ) : null}
-      {tabs ? (
-        <div className="flex gap-1 font-sans">
-          {(["result", "input"] as const).map((tab) => (
-            <Button
-              key={tab}
-              size="xs"
-              variant={view === tab ? "outline" : "ghost"}
-              aria-pressed={tab === view}
-              onClick={() => setView(tab)}
-            >
-              {tab === "input" ? "Input" : "Result"}
-            </Button>
+      {call.args ? (
+        <div className="text-foreground/85">
+          {call.args.map(([key, value]) => (
+            <div key={key}>
+              <span className="text-muted-foreground">{key} </span>
+              {key === "code" && isJavaScriptReplTool(props.toolName) ? (
+                <StructuredValue value={value} language="typescript" />
+              ) : (
+                value
+              )}
+            </div>
           ))}
         </div>
       ) : null}
-      {!tabs || view === "input" ? (
-        <>
-          {call.args ? (
-            <div className="text-foreground/85">
-              {call.args.map(([key, value]) => (
-                <div key={key}>
-                  <span className="text-muted-foreground">{key} </span>
-                  {key === "code" && isJavaScriptReplTool(props.toolName) ? (
-                    <StructuredValue value={value} language="typescript" />
-                  ) : (
-                    value
-                  )}
-                </div>
-              ))}
-            </div>
-          ) : null}
-          {call.argsText ? <StructuredValue value={call.argsText} highlightJson /> : null}
-        </>
-      ) : null}
+      {call.argsText ? <StructuredValue value={call.argsText} highlightJson /> : null}
       {props.command !== undefined ? (
         <div className="flex items-center justify-between gap-2 font-sans">
           <span className="font-medium">Output</span>
           {props.output ? <CopyTextButton text={props.output} label="output page" /> : null}
         </div>
       ) : null}
-      {!tabs || view === "result" ? <ToolOutput {...props} /> : null}
+      <ToolOutput {...props} />
       {props.nextOutputOffset !== undefined && props.projectedItem ? (
         <NextCommandOutput
           projectedItem={props.projectedItem}
@@ -542,10 +502,6 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
   });
   return (
     <div className="space-y-2 text-xs" data-v2-item-inspector={item.type}>
-      <ActivityDetails item={item} />
-      {item.type === "dynamic_tool" && item.outputOmitted !== true ? (
-        <StructuredResult output={item.output} />
-      ) : null}
       {item.type === "reasoning" && item.text ? (
         <div className="rounded-md border border-border/45 bg-muted/15 p-2 italic text-muted-foreground">
           <ChatMarkdown
@@ -582,7 +538,7 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
                 <span className="text-destructive">-{formatDiffCount(item.deletions ?? 0)}</span>
               </span>
             ) : null}
-            {item.runId !== null && item.status === "completed" ? (
+            {item.runId !== null ? (
               <Button
                 size="xs"
                 variant="outline"
@@ -592,9 +548,7 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
               </Button>
             ) : null}
           </div>
-          {item.status === "running" && item.activity?.kind === "patch" ? (
-            <p className="text-warning-foreground">Proposed changes · awaiting application</p>
-          ) : outputState.pending ? (
+          {outputState.pending ? (
             <p className="text-muted-foreground italic">Loading change details…</p>
           ) : outputState.error ? (
             <p className="text-destructive">
@@ -646,25 +600,12 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
         </ul>
       ) : null}
 
-      {item.type === "web_search" && outputState.pending ? (
-        <p className="text-muted-foreground">Loading sources…</p>
-      ) : null}
-      {item.type === "web_search" && outputState.error ? (
-        <p className="text-destructive-foreground">Couldn’t load sources.</p>
-      ) : null}
       {item.type === "web_search" && item.results?.length ? (
-        <ul data-activity-sources="" className="grid max-h-80 gap-1.5 overflow-auto">
-          {item.results.map((result, index) => {
+        <ul className="space-y-1.5">
+          {item.results.map((result) => {
             const safeHref = resolveExternalWebLinkHref(result.url);
             return (
-              <li
-                key={JSON.stringify(result) + index}
-                className="rounded-lg border border-border/60 bg-background/40 p-2.5"
-              >
-                <div className="mb-1 flex gap-2 font-mono text-2xs text-muted-foreground">
-                  <span>{String(index + 1).padStart(2, "0")}</span>
-                  {safeHref ? URL.parse(safeHref)?.hostname : null}
-                </div>
+              <li key={JSON.stringify(result)}>
                 {safeHref ? (
                   <a
                     href={safeHref}
@@ -689,7 +630,6 @@ export const V2ItemInspector = memo(function V2ItemInspector(props: V2ItemInspec
 
       {item.type === "dynamic_tool" ? (
         <ToolCallBody
-          key={item.id}
           toolName={item.toolName}
           args={item.input}
           {...outputState}

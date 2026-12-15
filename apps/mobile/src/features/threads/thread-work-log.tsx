@@ -1,4 +1,3 @@
-import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { SubagentStatusDot } from "./SubagentStatusDot";
 import { ThreadSubagentGroup } from "./thread-subagent-group";
 import {
@@ -82,8 +81,6 @@ import {
 import {
   resolveWorkEntryToolPresentation,
   toolGroupAction,
-  activityFacts,
-  toolResultSummary,
   type ToolGroupSummaryKind,
   workEntryViewedImagePath,
 } from "@upcode/client-runtime/work-log/presentation";
@@ -134,10 +131,7 @@ function WorkLogIcon(props: {
   const colorClassName = props.highlighted ? "accent-foreground" : props.colorClassName;
   if (props.icon === "upcode") {
     return (
-      <UPCodeWordmark
-        height={10}
-        {...(colorClassName ? { colorClassName } : { color: props.color })}
-      />
+      <UPCodeWordmark height={10} {...(colorClassName ? { colorClassName } : { color: props.color })} />
     );
   }
   if (props.icon === "computer") {
@@ -889,72 +883,6 @@ function ReplCodeText({
   );
 }
 
-function ExecutionDetails({
-  row,
-  environmentId,
-}: {
-  row: ThreadFeedActivity;
-  environmentId: EnvironmentId;
-}) {
-  const item = row.projectedItem.item;
-  const turn = useAtomValue(
-    environmentThreadDetails.threadAtom(scopeThreadRef(environmentId, item.threadId)),
-    (thread) =>
-      thread?.projection.providerTurns.find((candidate) => candidate.id === item.providerTurnId),
-  );
-  const usage = turn?.turnTokenUsage;
-  const facts = activityFacts(item);
-  const data = item.activity;
-  const meta = [...facts, data?.cwd, data?.plugin, data?.readOnlyHint ? "Read-only hint" : null]
-    .filter(Boolean)
-    .join(" · ");
-  if (!meta && !usage && !data?.preview && !turn?.waitingFor && !turn?.tokenUsage) return null;
-  return (
-    <View className="mb-2 gap-1 rounded-xl border border-border bg-muted/30 px-3 py-2">
-      {meta ? (
-        <Text selectable className="text-2xs text-foreground">
-          {meta}
-        </Text>
-      ) : null}
-      {data?.tests?.failure ? (
-        <Text selectable className="font-mono text-2xs text-danger-foreground">
-          {data.tests.failure}
-        </Text>
-      ) : null}
-      {data?.preview ? (
-        <Text selectable className="font-mono text-2xs text-foreground">
-          {data.preview}
-        </Text>
-      ) : null}
-      {turn?.diffSummary ? (
-        <Text className="font-mono text-2xs text-foreground-muted">
-          {turn.diffSummary.files} files · +{turn.diffSummary.additions} −
-          {turn.diffSummary.deletions}
-        </Text>
-      ) : null}
-      {turn?.waitingFor ? (
-        <Text className="text-2xs text-foreground-muted">Waiting for {turn.waitingFor}</Text>
-      ) : null}
-      {usage?.usageStatus === "complete" ? (
-        <Text className="text-2xs text-foreground-muted">
-          Turn · {usage.inputTokens.toLocaleString()} in · {usage.outputTokens.toLocaleString()} out
-          {usage.reasoningTokens != null
-            ? " · " + usage.reasoningTokens.toLocaleString() + " reasoning"
-            : ""}
-          {usage.cachedInputTokens != null
-            ? " · " + usage.cachedInputTokens.toLocaleString() + " cached"
-            : ""}
-        </Text>
-      ) : turn?.tokenUsage ? (
-        <Text className="text-2xs text-foreground-muted">
-          Context · {turn.tokenUsage.usedTokens.toLocaleString()}
-          {turn.tokenUsage.maxTokens ? " / " + turn.tokenUsage.maxTokens.toLocaleString() : ""}
-        </Text>
-      ) : null}
-    </View>
-  );
-}
-
 const ThreadWorkLogRow = memo(function ThreadWorkLogRow(
   props: Omit<
     ThreadWorkLogProps,
@@ -1064,10 +992,6 @@ const ThreadWorkLogRow = memo(function ThreadWorkLogRow(
   const isRead = toolGroupAction(row.workEntry) === "read";
   // Tool calls show the call in the foreground and the result muted below it.
   const shownItem = fetchedItem ?? row.projectedItem.item;
-  const result =
-    expanded && shownItem.type === "dynamic_tool" && !shownItem.outputOmitted
-      ? toolResultSummary(shownItem.output)
-      : null;
   const call =
     expanded && !isRead && shownItem.type === "command_execution"
       ? toolCallLines({ command: shownItem.input })
@@ -1092,8 +1016,7 @@ const ThreadWorkLogRow = memo(function ThreadWorkLogRow(
   const viewedImagePath = workEntryViewedImagePath(row.workEntry);
   const fetchedOutput = !expanded
     ? null
-    : shownItem.type === "file_search" ||
-        (shownItem.type === "web_search" && !shownItem.resultsOmitted)
+    : shownItem.type === "file_search" || shownItem.type === "web_search"
       ? turnItemOutputText(shownItem)
       : fetchedItem
         ? (turnItemOutputText(fetchedItem) ??
@@ -1166,7 +1089,7 @@ const ThreadWorkLogRow = memo(function ThreadWorkLogRow(
             environmentId={props.environmentId}
             icon={icon}
             iconSubtleColor={props.iconSubtleColor}
-            label={row.projectedItem.item.activity?.preview?.split("\n").at(-1) || displayText}
+            label={displayText}
             showIcon
             themeAppearance={props.themeAppearance}
             toolIcon={toolIcon}
@@ -1218,11 +1141,6 @@ const ThreadWorkLogRow = memo(function ThreadWorkLogRow(
         )}
 
         <View className="shrink-0 flex-row items-center gap-px">
-          {!expanded && shownItem.activity?.tests?.failed ? (
-            <Text className="pr-1 text-3xs text-danger-foreground">
-              {shownItem.activity.tests.failed} failed
-            </Text>
-          ) : null}
           {props.copied ? (
             <Text className="pr-1 font-upcode-medium text-3xs text-adaptive-emerald-600-400">
               Copied
@@ -1257,7 +1175,6 @@ const ThreadWorkLogRow = memo(function ThreadWorkLogRow(
 
       {expanded &&
       (reasoning ||
-        shownItem.activity ||
         fullDetail ||
         call ||
         fetchedOutput ||
@@ -1270,14 +1187,6 @@ const ThreadWorkLogRow = memo(function ThreadWorkLogRow(
           layout={WORK_LOG_LAYOUT_TRANSITION}
           className={reasoning ? "ml-7 py-1" : "pb-1 pt-0.5"}
         >
-          <ExecutionDetails row={row} environmentId={props.environmentId} />
-          {result ? (
-            <Text className="mb-1 font-upcode-medium text-2xs text-foreground">
-              {[result.number != null ? "#" + result.number : null, result.title, result.status]
-                .filter(Boolean)
-                .join(" · ")}
-            </Text>
-          ) : null}
           {row.workEntry.questionAnswer ? (
             <QuestionAnswerHistory
               environmentId={props.environmentId}
@@ -1354,45 +1263,7 @@ const ThreadWorkLogRow = memo(function ThreadWorkLogRow(
                 {fullDetail}
               </Text>
             ) : null}
-            {shownItem.type === "web_search" && shownItem.results?.length ? (
-              shownItem.results.map((source, index) => {
-                const href = source.url && /^https?:\/\//iu.test(source.url) ? source.url : null;
-                return (
-                  <View
-                    key={JSON.stringify([index, source.url])}
-                    className="mb-1.5 gap-1 rounded-xl border border-border p-2.5"
-                  >
-                    <Text
-                      accessibilityRole={href ? "link" : undefined}
-                      onPress={
-                        href
-                          ? () => {
-                              void tryOpenExternalUrl(href, "markdown-link");
-                            }
-                          : undefined
-                      }
-                      className="font-upcode-medium text-xs text-foreground"
-                    >
-                      {source.title || source.url || "Search result"}
-                    </Text>
-                    {href ? (
-                      <Text
-                        selectable
-                        numberOfLines={1}
-                        className="font-mono text-3xs text-foreground-muted"
-                      >
-                        {href}
-                      </Text>
-                    ) : null}
-                    {source.snippet ? (
-                      <Text selectable className="text-2xs text-foreground-muted">
-                        {source.snippet}
-                      </Text>
-                    ) : null}
-                  </View>
-                );
-              })
-            ) : fetchedOutput ? (
+            {fetchedOutput ? (
               <Text
                 selectable
                 className={cn(

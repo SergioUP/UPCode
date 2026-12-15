@@ -199,16 +199,6 @@ function normalizeReplayFrame(value: unknown): unknown {
     normalized.params !== null
   ) {
     const params = normalized.params as Record<string, unknown>;
-    // Older recordings opted out of the incremental diff summary.
-    if (
-      params.capabilities &&
-      typeof params.capabilities === "object" &&
-      "optOutNotificationMethods" in params.capabilities
-    ) {
-      const { optOutNotificationMethods: methods, ...rest } = params.capabilities;
-      if (Array.isArray(methods) && methods.length === 1 && methods[0] === "turn/diff/updated")
-        params.capabilities = rest;
-    }
     if (typeof params.clientInfo === "object" && params.clientInfo !== null) {
       normalized.params = {
         ...params,

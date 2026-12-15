@@ -1087,14 +1087,6 @@ export const OrchestrationV2ProviderTurn = Schema.Struct({
   ]),
   startedAt: Schema.NullOr(Schema.DateTimeUtc),
   completedAt: Schema.NullOr(Schema.DateTimeUtc),
-  diffSummary: Schema.optional(
-    Schema.Struct({
-      files: NonNegativeInt,
-      additions: NonNegativeInt,
-      deletions: NonNegativeInt,
-    }),
-  ),
-  waitingFor: Schema.optional(Schema.Literals(["approval", "input"])),
   tokenUsage: Schema.optional(OrchestrationV2ProviderTurnTokenUsage),
   turnTokenUsage: Schema.optional(TurnTokenUsage),
 });
@@ -1351,8 +1343,6 @@ export type OrchestrationV2TurnItemStatus = typeof OrchestrationV2TurnItemStatus
 export const OrchestrationV2FileChangeDetail = Schema.Struct({
   operation: TrimmedNonEmptyString,
   path: TrimmedNonEmptyString,
-  additions: Schema.optional(NonNegativeInt),
-  deletions: Schema.optional(NonNegativeInt),
   oldPath: Schema.optional(TrimmedNonEmptyString),
   fileType: Schema.optional(TrimmedNonEmptyString),
   mimeType: Schema.optional(TrimmedNonEmptyString),
@@ -1415,51 +1405,7 @@ export const OrchestrationV2UserMessageInputIntent = Schema.Literals([
 export type OrchestrationV2UserMessageInputIntent =
   typeof OrchestrationV2UserMessageInputIntent.Type;
 
-/** Compact facts supplied by the provider. Full tool bodies stay on the detail read. */
-const ExecutionActivity = Schema.Struct({
-  kind: Schema.Literals([
-    "command",
-    "mcp",
-    "tool",
-    "hook",
-    "review",
-    "sleep",
-    "image",
-    "patch",
-    "search",
-  ]),
-  durationMs: Schema.optional(NonNegativeInt),
-  cwd: Schema.optional(Schema.String),
-  source: Schema.optional(Schema.String),
-  processId: Schema.optional(Schema.String),
-  plugin: Schema.optional(Schema.String),
-  readOnlyHint: Schema.optional(Schema.Boolean),
-  actions: Schema.optional(
-    Schema.Array(
-      Schema.Struct({
-        type: Schema.Literals(["read", "listFiles", "search", "unknown"]),
-        path: Schema.optional(Schema.String),
-        query: Schema.optional(Schema.String),
-      }),
-    ),
-  ),
-  preview: Schema.optional(Schema.String),
-  interactions: Schema.optional(NonNegativeInt),
-  tests: Schema.optional(
-    Schema.Struct({
-      passed: Schema.optional(NonNegativeInt),
-      failed: Schema.optional(NonNegativeInt),
-      skipped: Schema.optional(NonNegativeInt),
-      total: Schema.optional(NonNegativeInt),
-      failure: Schema.optional(Schema.String),
-    }),
-  ),
-  resultCount: Schema.optional(NonNegativeInt),
-  detail: Schema.optional(Schema.String),
-});
-
 const OrchestrationV2TurnItemBaseFields = {
-  activity: Schema.optional(ExecutionActivity),
   toolNonExecutionKind: Schema.optional(Schema.String),
   toolSurface: Schema.optional(ToolActivitySurface),
   toolIcon: Schema.optional(ToolActivityIcon),
@@ -1544,7 +1490,6 @@ export const OrchestrationV2TurnItem = Schema.Union([
   Schema.Struct({
     ...OrchestrationV2TurnItemBaseFields,
     type: Schema.Literal("reasoning"),
-    stream: Schema.optional(Schema.Literals(["summary", "content"])),
     text: Schema.String,
     streaming: Schema.Boolean,
   }),
@@ -1600,7 +1545,6 @@ export const OrchestrationV2TurnItem = Schema.Union([
   Schema.Struct({
     ...OrchestrationV2TurnItemBaseFields,
     type: Schema.Literal("web_search"),
-    resultsOmitted: Schema.optional(Schema.Boolean),
     patterns: Schema.optional(Schema.Array(Schema.String)),
     results: Schema.optional(Schema.Array(OrchestrationV2WebSearchResult)),
   }),
@@ -2325,7 +2269,6 @@ export const OrchestrationV2TurnItemJson = Schema.Union([
   Schema.Struct({
     ...OrchestrationV2TurnItemJsonBaseFields,
     type: Schema.Literal("reasoning"),
-    stream: Schema.optional(Schema.Literals(["summary", "content"])),
     text: Schema.String,
     streaming: Schema.Boolean,
   }),
@@ -2381,7 +2324,6 @@ export const OrchestrationV2TurnItemJson = Schema.Union([
   Schema.Struct({
     ...OrchestrationV2TurnItemJsonBaseFields,
     type: Schema.Literal("web_search"),
-    resultsOmitted: Schema.optional(Schema.Boolean),
     patterns: Schema.optional(Schema.Array(Schema.String)),
     results: Schema.optional(Schema.Array(OrchestrationV2WebSearchResult)),
   }),

@@ -51,21 +51,6 @@ const base = {
 };
 
 describe("orchestration V2 wire projection", () => {
-  it("keeps web sources on demand and preserves counts in the timeline", () => {
-    const item = decodeTurnItem({
-      ...base,
-      type: "web_search",
-      activity: { kind: "search", resultCount: 27 },
-      results: [{ url: "https://example.com/", snippet: "detail only" }],
-    });
-    const projected = decodeTurnItemJson(encodeTurnItemJson(projectTurnItemForWire(item)));
-    expect(projected).toMatchObject({
-      resultsOmitted: true,
-      activity: { kind: "search", resultCount: 27 },
-    });
-    expect(projected).not.toHaveProperty("results");
-    expect(projectTurnItemForDetail(item)).toMatchObject({ results: [{ snippet: "detail only" }] });
-  });
   it("keeps copied handoff transcripts out of activity items and live events", () => {
     const item = {
       ...base,

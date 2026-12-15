@@ -22,7 +22,6 @@ import {
   toolItemForDisplay,
   workEntryDisplayIndicatesToolFailure,
   liveActivityToolStatus,
-  compactExecutionLabel,
   toolGroupAction,
   resolveWorkEntryToolPresentation,
   summarizeToolGroup,
@@ -265,8 +264,7 @@ export function workEntryRowLabel(entry: WorkLogPresentationEntry, expanded = fa
     return entry.toolLifecycleStatus === "inProgress" ? "Thinking" : "Thought";
   const presentation = resolveWorkEntryToolPresentation(entry);
   if (presentation) return presentation.displayName;
-  if (entry.command?.trim())
-    return compactWorkEntryText(compactExecutionLabel(entry) ?? commandDisplayText(entry.command));
+  if (entry.command?.trim()) return compactWorkEntryText(commandDisplayText(entry.command));
   const action = toolGroupAction(entry);
   const isToolRead = action === "read" && entry.itemType === "dynamic_tool";
   if (action === "code-search" || action === "search") {
@@ -591,9 +589,7 @@ function itemToolPresentation(item: OrchestrationV2TurnItem): UPCodeMcpToolPrese
   if (item.type !== "dynamic_tool") {
     return null;
   }
-  return (
-    resolveUPCodeMcpToolPresentation(item.toolName) ?? resolveUPCodeMcpToolPresentation(item.title)
-  );
+  return resolveUPCodeMcpToolPresentation(item.toolName) ?? resolveUPCodeMcpToolPresentation(item.title);
 }
 
 function itemSummary(

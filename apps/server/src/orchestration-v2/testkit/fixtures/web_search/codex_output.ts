@@ -39,6 +39,4 @@ export function assertWebSearchOutput(
   assert.lengthOf(webSearchItems, 1);
   assert.equal(webSearchItems[0]?.status, "completed");
   assert.include(webSearchItems[0]?.patterns ?? [], WEB_SEARCH_QUERY);
-  assert.equal(webSearchItems[0]?.activity?.resultCount, 27);
-  assert.isNotEmpty(webSearchItems[0]?.results?.[0]?.url);
 }

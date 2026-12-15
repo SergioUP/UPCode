@@ -85,31 +85,6 @@ type ServerNotificationHandler = (
   payload: unknown,
 ) => Effect.Effect<void, CodexError.CodexAppServerError>;
 
-// Before the next protocol regeneration, accept the optional resolved model
-// sent by newer Codex builds alongside the same child lifecycle item.
-const childActivity = Schema.Struct({
-  type: Schema.Literal("subAgentActivity"),
-  id: Schema.String,
-  agentPath: Schema.String,
-  agentThreadId: Schema.String,
-  kind: CodexSchema.V2ItemCompletedNotification__SubAgentActivityKind,
-  model: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  reasoningEffort: Schema.optionalKey(Schema.NullOr(Schema.String)),
-});
-const notificationParams = {
-  ...CodexRpc.SERVER_NOTIFICATION_PARAMS,
-  "item/started": CodexSchema.V2ItemStartedNotification.pipe(
-    Schema.fieldsAssign({
-      item: Schema.Union([childActivity, CodexSchema.V2ItemStartedNotification__ThreadItem]),
-    }),
-  ),
-  "item/completed": CodexSchema.V2ItemCompletedNotification.pipe(
-    Schema.fieldsAssign({
-      item: Schema.Union([childActivity, CodexSchema.V2ItemCompletedNotification__ThreadItem]),
-    }),
-  ),
-};
-
 const V2TurnStartParamsWithCollaborationMode = CodexSchema.V2TurnStartParams.pipe(
   Schema.fieldsAssign({
     collaborationMode: Schema.optionalKey(CodexSchema.ClientRequest__CollaborationMode),
@@ -179,8 +154,10 @@ export const make = Effect.fn("effect-codex-app-server/CodexAppServerClient.make
     notification: CodexProtocol.CodexAppServerIncomingNotification,
   ): Effect.Effect<void, never> => {
     const schema =
-      notification.method in notificationParams
-        ? notificationParams[notification.method as CodexRpc.ServerNotificationMethod]
+      notification.method in CodexRpc.SERVER_NOTIFICATION_PARAMS
+        ? CodexRpc.SERVER_NOTIFICATION_PARAMS[
+            notification.method as CodexRpc.ServerNotificationMethod
+          ]
         : undefined;
     const handlers = notificationHandlers.get(notification.method) ?? [];
 

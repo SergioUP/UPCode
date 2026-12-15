@@ -145,11 +145,9 @@ export function turnItemDetailRevision(item: OrchestrationV2TurnItem): string {
 export function turnItemNeedsDetailFetch(item: OrchestrationV2TurnItem): boolean {
   switch (item.type) {
     case "file_change":
-      return item.status !== "running" || item.activity?.kind !== "patch";
+      return true;
     case "command_execution":
       return item.outputOmitted === true;
-    case "web_search":
-      return item.resultsOmitted === true;
     case "dynamic_tool":
       return item.outputOmitted === true || isSummarizedValue(item.input);
     default:
@@ -254,11 +252,7 @@ export function turnItemHasDetail(item: OrchestrationV2TurnItem): boolean {
     case "file_search":
       return (item.results?.length ?? 0) > 0 || Boolean(item.pattern?.trim());
     case "web_search":
-      return (
-        item.resultsOmitted === true ||
-        (item.results?.length ?? 0) > 0 ||
-        (item.patterns?.length ?? 0) > 0
-      );
+      return (item.results?.length ?? 0) > 0 || (item.patterns?.length ?? 0) > 0;
     case "dynamic_tool":
       return item.outputOmitted === true || toolCallHasLines(toolCallLines({ args: item.input }));
     case "approval_request":

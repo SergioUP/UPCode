@@ -539,32 +539,30 @@ describe("CodexAdapterV2 runtime policy", () => {
     }),
   );
 
-  it.effect(
-    "adds UPCode plan-mode developer instructions when the UPCode MCP server is attached",
-    () =>
-      Effect.gen(function* () {
-        const params = yield* CodexAdapterV2.buildCodexTurnStartParams({
-          nativeThreadId: "native-plan-with-upcode-mcp",
-          codexInput: [{ type: "text", text: "plan this task" }],
-          runtimePolicy: {
-            runtimeMode: "full-access",
-            interactionMode: "plan",
-            cwd: null,
-          },
-          modelSelection: {
-            instanceId: ProviderInstanceId.make("codex"),
-            model: "gpt-5.4",
-          },
-          hasUPCodeMcp: true,
-        });
+  it.effect("adds UPCode plan-mode developer instructions when the UPCode MCP server is attached", () =>
+    Effect.gen(function* () {
+      const params = yield* CodexAdapterV2.buildCodexTurnStartParams({
+        nativeThreadId: "native-plan-with-upcode-mcp",
+        codexInput: [{ type: "text", text: "plan this task" }],
+        runtimePolicy: {
+          runtimeMode: "full-access",
+          interactionMode: "plan",
+          cwd: null,
+        },
+        modelSelection: {
+          instanceId: ProviderInstanceId.make("codex"),
+          model: "gpt-5.4",
+        },
+        hasUPCodeMcp: true,
+      });
 
-        assert.equal(params.collaborationMode?.mode, "plan");
-        assert.include(
-          params.collaborationMode?.settings.developer_instructions ?? "",
-          "request_user_input",
-        );
-        assert.include(params.additionalContext?.upcode_code_tools?.value ?? "", "preview_status");
-      }),
+      assert.equal(params.collaborationMode?.mode, "plan");
+      assert.include(
+        params.collaborationMode?.settings.developer_instructions ?? "",
+        "request_user_input",
+      );
+      assert.include(params.additionalContext?.upcode_code_tools?.value ?? "", "preview_status");
+    }),
   );
 
   it.effect("keeps Codex in plan mode without referencing unavailable UPCode MCP tools", () =>
@@ -667,7 +665,7 @@ describe("CodexAdapterV2 process spawning", () => {
         config: {
           "tools.update_plan.enabled": true,
           mcp_servers: {
-            upcode: {
+            "upcode": {
               url: "http://127.0.0.1:43123/mcp",
               http_headers: {
                 Authorization: "Bearer secret-codex-token",
@@ -1646,6 +1644,7 @@ function codexReplayPreamble(input: {
           clientInfo: { name: "UPCode", title: "UPCode", version: packageJson.version },
           capabilities: {
             experimentalApi: true,
+            optOutNotificationMethods: ["turn/diff/updated"],
             extensions: {
               "io.modelcontextprotocol/ui": { mimeTypes: ["text/html;profile=mcp-app"] },
             },
@@ -2242,6 +2241,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           clientInfo: { name: "UPCode", title: "UPCode", version: packageJson.version },
           capabilities: {
             experimentalApi: true,
+            optOutNotificationMethods: ["turn/diff/updated"],
             extensions: {
               "io.modelcontextprotocol/ui": { mimeTypes: ["text/html;profile=mcp-app"] },
             },
@@ -3427,191 +3427,6 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         assert.isAtLeast(recoveredIndex, 0);
         assert.isAbove(resumedCommandIndex, recoveredIndex);
         assert.isAbove(terminalIndex, resumedCommandIndex);
-      }).pipe(
-        Effect.provide(
-          Layer.mergeAll(IdAllocator.layer, McpProviderSessions.layer, NodeServices.layer),
-        ),
-      ),
-    ),
-  );
-
-  it.effect("streams bounded activity and settles each item with the provider result", () =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const nativeThreadId = "native-activity-thread";
-        const nativeTurnId = "native-activity-turn";
-        const prompt = "Check the tests.";
-        const inbound = (method: string, params: Record<string, unknown>) => ({
-          type: "emit_inbound" as const,
-          label: method,
-          frame: { method, params: { threadId: nativeThreadId, turnId: nativeTurnId, ...params } },
-        });
-        const command = {
-          type: "commandExecution",
-          id: "cmd",
-          command: "vp test run",
-          cwd: "/repo",
-          source: "unifiedExecStartup",
-          processId: "7",
-          commandActions: [],
-        };
-        const changes = [{ path: "a.ts", kind: { type: "add" }, diff: "new line\n" }];
-        const tool = {
-          type: "mcpToolCall",
-          id: "request",
-          server: "github",
-          tool: "issue_read",
-          arguments: { number: 8 },
-          readOnlyHint: true,
-        };
-        const hook = {
-          id: "pre",
-          eventName: "preToolUse",
-          handlerType: "command",
-          executionMode: "sync",
-          scope: "turn",
-          sourcePath: "/repo/hook",
-          displayOrder: 1,
-          startedAt: 1782622445050,
-          entries: [],
-        };
-        const review = {
-          reviewId: "guard",
-          startedAtMs: 1782622445050,
-          targetItemId: "cmd",
-          action: { type: "command", source: "shell", command: "vp test run", cwd: "/repo" },
-        };
-        const transcript = makeCodexReplayTranscript({
-          scenario: "activity",
-          entries: [
-            ...codexReplayPreamble({ nativeThreadId, nativeTurnId, prompt }),
-            inbound("item/started", {
-              startedAtMs: 1782622445000,
-              item: { ...command, status: "inProgress" },
-            }),
-            inbound("turn/diff/updated", {
-              diff: "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n+c\n",
-            }),
-            inbound("thread/status/changed", {
-              status: { type: "active", activeFlags: ["waitingOnApproval"] },
-            }),
-            inbound("thread/status/changed", { status: { type: "active", activeFlags: [] } }),
-            inbound("item/commandExecution/outputDelta", {
-              itemId: "cmd",
-              delta: "heading\na\nb\nc\n",
-            }),
-            inbound("item/commandExecution/terminalInteraction", {
-              itemId: "cmd",
-              processId: "7",
-              stdin: "not-for-the-log",
-            }),
-            inbound("item/completed", {
-              completedAtMs: 1782622445020,
-              item: {
-                ...command,
-                status: "completed",
-                durationMs: 20,
-                exitCode: 0,
-                aggregatedOutput: "Tests  2 passed (2)",
-              },
-            }),
-            inbound("item/commandExecution/outputDelta", { itemId: "cmd", delta: "late" }),
-            inbound("item/fileChange/patchUpdated", { itemId: "patch", changes }),
-            inbound("item/completed", {
-              completedAtMs: 1782622445040,
-              item: { type: "fileChange", id: "patch", status: "completed", changes },
-            }),
-            inbound("hook/started", { run: { ...hook, status: "running" } }),
-            inbound("hook/completed", { run: { ...hook, status: "completed", durationMs: 34 } }),
-            inbound("item/autoApprovalReview/started", {
-              ...review,
-              review: { status: "inProgress" },
-            }),
-            inbound("item/autoApprovalReview/completed", {
-              ...review,
-              completedAtMs: 1782622445090,
-              review: { status: "approved" },
-              decisionSource: "agent",
-            }),
-            inbound("item/started", {
-              startedAtMs: 1782622445050,
-              item: { ...tool, status: "inProgress" },
-            }),
-            inbound("item/mcpToolCall/progress", { itemId: "request", message: "Loading issue" }),
-            inbound("item/completed", {
-              completedAtMs: 1782622445090,
-              item: {
-                ...tool,
-                status: "completed",
-                durationMs: 40,
-                result: { content: [], structuredContent: { title: "Example" } },
-              },
-            }),
-            inbound("item/completed", {
-              completedAtMs: 1782622445090,
-              item: { type: "imageView", id: "im", path: "/repo/example.png" },
-            }),
-            inbound("item/started", {
-              startedAtMs: 1782622445060,
-              item: { type: "sleep", id: "nap", durationMs: 50 },
-            }),
-            inbound("turn/completed", {
-              turn: makeCodexReplayTurn({ id: nativeTurnId, status: "completed" }),
-            }),
-          ],
-        });
-        const harness = yield* makeCodexReplayHarness(transcript);
-        yield* harness.runtime.startTurn(
-          makeCodexTestTurnInput({
-            threadId: harness.threadId,
-            providerThread: harness.providerThread,
-            now: yield* DateTime.now,
-            attemptId: RunAttemptId.make("attempt-activity"),
-            text: prompt,
-          }),
-        );
-        yield* harness.firstTerminal;
-        const items = harness.events.flatMap((event) =>
-          event.type === "turn_item.updated" ? [event.turnItem] : [],
-        );
-        const commands = items.filter((item) => item.type === "command_execution");
-        const turns = harness.events.flatMap((event) =>
-          event.type === "provider_turn.updated" ? [event.providerTurn] : [],
-        );
-        assert.isTrue(turns.some((turn) => turn.waitingFor === "approval"));
-        assert.isUndefined(turns.at(-1)?.waitingFor);
-        assert.deepEqual(turns.at(-1)?.diffSummary, { files: 1, additions: 2, deletions: 1 });
-        assert.isTrue(commands.some((item) => item.activity?.preview === "a\nb\nc"));
-        assert.equal(commands.at(-1)?.activity?.durationMs, 20);
-        assert.equal(commands.at(-1)?.activity?.interactions, 1);
-        assert.equal(commands.at(-1)?.activity?.tests?.passed, 2);
-        assert.isUndefined(commands.at(-1)?.activity?.preview);
-        assert.notInclude(JSON.stringify(items), "not-for-the-log");
-        assert.deepEqual(
-          items.filter((item) => item.activity?.kind === "hook").map((item) => item.status),
-          ["running", "completed"],
-        );
-        assert.deepEqual(
-          items
-            .filter((item) => item.activity?.kind === "review")
-            .map((item) => item.activity?.detail),
-          ["inProgress", "approved"],
-        );
-        const tools = items.filter((item) => item.activity?.kind === "mcp");
-        assert.isTrue(tools.some((item) => item.activity?.preview === "Loading issue"));
-        assert.include(tools.at(-1)?.activity, { durationMs: 40, readOnlyHint: true });
-        assert.include(
-          items.find((item) => item.activity?.kind === "image"),
-          { viewedImagePath: "/repo/example.png" },
-        );
-        const edits = items.filter((item) => item.type === "file_change");
-        assert.equal(edits[0]?.status, "running");
-        assert.equal(edits.at(-1)?.id, edits[0]?.id);
-        assert.equal(edits.at(-1)?.additions, 1);
-        assert.equal(
-          items.findLast((item) => item.activity?.kind === "sleep")?.status,
-          "cancelled",
-        );
       }).pipe(
         Effect.provide(
           Layer.mergeAll(IdAllocator.layer, McpProviderSessions.layer, NodeServices.layer),

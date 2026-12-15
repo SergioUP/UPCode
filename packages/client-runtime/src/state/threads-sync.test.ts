@@ -2013,6 +2013,7 @@ describe("EnvironmentThreads", () => {
         harness.observed,
         (value) => value.status === "synchronizing" && Option.isSome(value.data),
       );
+      expect(yield* Ref.get(harness.lastRequestCompletionMarker)).toBe(true);
 
       yield* Queue.offer(
         harness.inputs,
@@ -2026,7 +2027,6 @@ describe("EnvironmentThreads", () => {
           value.data.value.thread.title === "Caught-up title",
       );
       expect(catchingUp.status).toBe("synchronizing");
-      expect(yield* Ref.get(harness.lastRequestCompletionMarker)).toBe(true);
 
       yield* Queue.offer(harness.inputs, synchronized());
       const live = yield* awaitThreadState(
@@ -2035,65 +2035,6 @@ describe("EnvironmentThreads", () => {
       );
       expect(Option.getOrThrow(live.data).thread.title).toBe("Caught-up title");
     }),
-  );
-
-  it.effect.each(["cached", "fresh"] as const)(
-    "retries a stalled replay from the applied cursor with a %s snapshot",
-    (source) =>
-      Effect.gen(function* () {
-        const harness = yield* makeHarness(
-          source === "cached"
-            ? { cached: BASE_PROJECTION, completionMarker: true }
-            : {
-                completionMarker: true,
-                httpSnapshot: {
-                  _tag: "present",
-                  snapshot: {
-                    projection: BASE_PROJECTION,
-                    snapshotSequence: CACHED_SNAPSHOT_SEQUENCE,
-                  },
-                },
-              },
-        );
-        const replayed = CACHED_SNAPSHOT_SEQUENCE + 1;
-        yield* Queue.offer(harness.inputs, titleUpdated("Replayed title", replayed));
-        yield* awaitThreadState(
-          harness.observed,
-          (value) => Option.getOrNull(value.data)?.thread.title === "Replayed title",
-        );
-
-        yield* TestClock.adjust("10 seconds");
-        const stalled = yield* awaitThreadState(harness.observed, (value) =>
-          Option.isSome(value.error),
-        );
-        expect(stalled.status).toBe("cached");
-        expect(Option.getOrThrow(stalled.data).thread.title).toBe("Replayed title");
-
-        yield* TestClock.adjust("250 millis");
-        yield* Queue.offer(harness.inputs, titleUpdated("Retry title", replayed + 1));
-        const retrying = yield* awaitThreadState(
-          harness.observed,
-          (value) => Option.getOrNull(value.data)?.thread.title === "Retry title",
-        );
-        expect(yield* Ref.get(harness.lastSubscribeAfterSequence)).toBe(replayed);
-        expect(retrying.error).toEqual(stalled.error);
-        expect(retrying.status).toBe("cached");
-
-        yield* TestClock.adjust("10 seconds");
-        yield* TestClock.adjust("250 millis");
-        expect(yield* Ref.get(harness.subscriptionCount)).toBe(2);
-        yield* TestClock.adjust("250 millis");
-        yield* Queue.offer(harness.inputs, synchronized());
-        const live = yield* awaitThreadState(harness.observed, (value) => value.status === "live");
-        expect(yield* Ref.get(harness.subscriptionCount)).toBe(3);
-        expect(Option.getOrThrow(live.data).thread.title).toBe("Retry title");
-        expect(Option.isNone(live.error)).toBe(true);
-
-        yield* TestClock.adjust("1 minute");
-        expect(yield* Ref.get(harness.subscriptionCount)).toBe(3);
-        expect(yield* Ref.get(harness.loaderCalls)).toBe(source === "fresh" ? 1 : 0);
-        expect((yield* Ref.get(harness.latest)).status).toBe("live");
-      }),
   );
 
   it.effect("skips an unknown event type and resumes after it", () =>

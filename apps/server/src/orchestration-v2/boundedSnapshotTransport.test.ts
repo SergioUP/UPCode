@@ -263,19 +263,13 @@ const withHttp = <A>(use: (get: (path: string) => Promise<Response>) => Promise<
 
 const firstSnapshot = (input: Parameters<typeof subscribeOrchestrationV2Thread>[0]) =>
   subscribeOrchestrationV2Thread(input).pipe(
-    Effect.flatMap((stream) => Stream.runHead(Stream.chunks(stream))),
+    Effect.flatMap((stream) => Stream.runHead(stream)),
     Effect.map((head) => {
-      if (head._tag !== "Some") throw new Error("No snapshot");
-      assert.deepStrictEqual(
-        head.value.map((item) => item.kind),
-        input.requestCompletionMarker ? ["snapshot", "synchronized"] : ["snapshot"],
-      );
-      const first = head.value[0];
-      if (first.kind !== "snapshot") throw new Error("No snapshot");
+      if (head._tag !== "Some" || head.value.kind !== "snapshot") throw new Error("No snapshot");
       // Through the wire codec, as a client receives it.
-      const decoded = decodeStreamItem(JSON.parse(JSON.stringify(encodeStreamItem(first))));
+      const decoded = decodeStreamItem(JSON.parse(JSON.stringify(encodeStreamItem(head.value))));
       if (decoded.kind !== "snapshot") throw new Error("No snapshot");
-      return { raw: first, decoded };
+      return { raw: head.value, decoded };
     }),
   );
 
@@ -346,7 +340,6 @@ it.layer(TestLayer)("compact bounded snapshot transport", (it) => {
           threadId,
           acceptBoundedSnapshot: true,
           acceptCompactTurnItems: true,
-          requestCompletionMarker: true,
         });
         // Full snapshots ignore the compact opt-in entirely.
         const full = yield* firstSnapshot({ threadId, acceptCompactTurnItems: true });

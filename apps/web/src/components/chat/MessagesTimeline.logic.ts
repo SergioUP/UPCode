@@ -14,7 +14,6 @@ import {
   commandProgramName,
 } from "@upcode/client-runtime/work-log/command-label";
 import {
-  compactExecutionLabel,
   liveActivityToolStatus,
   normalizeCompactToolLabel,
   resolveWorkEntryToolPresentation,
@@ -139,8 +138,7 @@ export function workEntryDisplayLabel(entry: WorkLogEntry, workspaceRoot: string
   }
   const toolPresentation = resolveWorkEntryToolPresentation(entry);
   if (toolPresentation) return toolPresentation.displayName;
-  if (entry.command?.trim())
-    return compactExecutionLabel(entry) ?? commandDisplayText(entry.command);
+  if (entry.command?.trim()) return commandDisplayText(entry.command);
   const action = toolGroupAction(entry);
   if (action === "code-search" || action === "search") {
     // Adapters title file searches with their target; the item keeps only the pattern.
@@ -260,8 +258,6 @@ export function liveWorkEntryLabel(
   });
   if (toolPresentation) return toolPresentation.displayName;
   const command = entry.command?.trim();
-  const nativeLabel = compactExecutionLabel(entry);
-  if (nativeLabel && entry.structuredPayload?.activity?.actions?.length) return nativeLabel;
   if (command) {
     const verb =
       status === "inProgress"
@@ -570,8 +566,6 @@ type MessagesTimelineRowContent =
       runId?: RunId | null;
       groupId: string;
       hiddenCount: number;
-      activityKinds?: readonly string[];
-      failureCount?: number;
       expanded: boolean;
       summary: string;
       summaryKind: ToolGroupSummaryKind;
@@ -1818,17 +1812,6 @@ export function deriveMessagesTimelineRows(input: {
             runId: timelineEntry.entry.runId ?? null,
             groupId,
             hiddenCount: visibleGroupedEntries.length,
-            activityKinds: [
-              ...new Set(
-                visibleGroupedEntries
-                  .map(
-                    (entry) =>
-                      entry.structuredPayload?.activity?.kind ?? entry.structuredPayload?.type,
-                  )
-                  .filter((kind): kind is NonNullable<typeof kind> => !!kind),
-              ),
-            ].slice(0, 5),
-            failureCount: visibleGroupedEntries.filter(workEntryDisplayIndicatesToolFailure).length,
             expanded,
             summary: usesSingleToolCallLabel
               ? singleToolCallLabel(singleEntry)

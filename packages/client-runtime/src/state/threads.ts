@@ -1,6 +1,5 @@
 import {
   ORCHESTRATION_V2_WS_METHODS,
-  OrchestrationV2GetThreadProjectionError,
   type EnvironmentId as EnvironmentIdType,
   type OrchestrationV2ThreadDetailSnapshot,
   type OrchestrationV2ThreadProjection,
@@ -9,7 +8,6 @@ import {
 } from "@upcode/contracts";
 import { boundedSnapshotProjection } from "@upcode/shared/orchestrationV2BoundedSnapshot";
 import * as Cause from "effect/Cause";
-import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Scope from "effect/Scope";
@@ -31,7 +29,7 @@ import * as ConnectionWakeups from "../connection/wakeups.ts";
 import * as Persistence from "../platform/persistence.ts";
 import { runCachePersistence } from "./cachePersistence.ts";
 import * as ManagedRelay from "../relay/managedRelay.ts";
-import { subscribeDynamicMapped } from "../rpc/client.ts";
+import { subscribeDynamic } from "../rpc/client.ts";
 import { parseThreadKey, threadKey } from "./entities.ts";
 import { applyOrchestrationV2ProjectionEvent } from "./orchestrationV2Projection.ts";
 import { THREAD_SNAPSHOT_IDLE_TTL_MS } from "./threadRetention.ts";
@@ -52,8 +50,6 @@ import {
   type EnvironmentThreadState,
   type EnvironmentThreadStatus,
 } from "./threadState.ts";
-
-const THREAD_INITIAL_RESPONSE_TIMEOUT = "10 seconds";
 
 function statusWithoutLiveData(
   data: Option.Option<OrchestrationV2ThreadProjection>,
@@ -349,15 +345,12 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
   const setStreamError = (message: string) =>
     Ref.set(awaitingCompletion, false).pipe(
       Effect.andThen(
-        SubscriptionRef.update(state, (current) =>
-          current.status === "deleted"
-            ? current
-            : {
-                ...current,
-                status: statusWithoutLiveData(current.data),
-                error: Option.some(message),
-              },
-        ),
+        SubscriptionRef.update(state, (current) => ({
+          ...current,
+          status:
+            current.status === "deleted" ? current.status : statusWithoutLiveData(current.data),
+          error: Option.some(message),
+        })),
       ),
     );
 
@@ -384,16 +377,16 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
           : options?.resetHistory === true
             ? EMPTY_THREAD_HISTORY_META
             : previous.history;
-      const error = waiting ? previous.error : Option.none();
       return {
         ...previous,
         data: Option.some(thread),
-        status: Option.isSome(error)
+        // Buffered values from a failed attempt can arrive after its error.
+        status: Option.isSome(previous.error)
           ? ("cached" as const)
           : waiting
             ? ("synchronizing" as const)
             : ("live" as const),
-        error,
+        error: previous.error,
         history,
       };
     });
@@ -533,12 +526,11 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
         }
       }
 
-      const error = waiting ? current.error : Option.none();
       const updated: EnvironmentThreadState = {
         ...current,
         data: Option.some(next),
-        status: Option.isSome(error) ? "cached" : waiting ? "synchronizing" : "live",
-        error,
+        status: waiting ? "synchronizing" : "live",
+        error: Option.none(),
         history,
       };
       return [{ _tag: "applied", projection: next, history: updated.history }, updated];
@@ -582,7 +574,7 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
     if (item.kind === "synchronized") {
       yield* Ref.set(awaitingCompletion, false);
       yield* SubscriptionRef.update(state, (current) =>
-        Option.isSome(current.data) && current.status !== "deleted"
+        Option.isSome(current.data) && current.status !== "deleted" && Option.isNone(current.error)
           ? { ...current, status: "live" as const, error: Option.none() }
           : current,
       );
@@ -638,11 +630,7 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
         }
         yield* applyEventsLocked(events);
         yield* remember;
-      }).pipe(
-        // A replaced subscription can interrupt a chunk before it commits.
-        // Its successor must resume from the last fully applied cursor.
-        Effect.onInterrupt(() => SubscriptionRef.set(lastSequence, committed.sequence)),
-      ),
+      }),
     );
   });
 
@@ -733,10 +721,7 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
                 {
                   ...latest,
                   data: Option.some(mergeOlderHistoryIntoProjection(latest.data.value, page.items)),
-                  status:
-                    complete && waiting && Option.isNone(latest.error)
-                      ? "synchronizing"
-                      : latest.status,
+                  status: complete && waiting ? "synchronizing" : latest.status,
                   history: complete
                     ? applyHistoryPageMeta(latest.history, page)
                     : { ...latest.history, expanded: true },
@@ -798,17 +783,18 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
   const resumingLive = yield* Ref.make(initialState.status === "live");
   const markSynchronizing = Effect.gen(function* () {
     if (yield* Ref.get(resumingLive)) return;
-    // Keep an error visible while retrying until the subscription catches up.
+    // Connection notifications do not establish that a terminated load restarted.
+    // Clear its diagnostic only when this subscription actually tries again.
     yield* SubscriptionRef.update(state, (current) =>
-      current.status === "deleted" || Option.isSome(current.error)
+      current.status === "deleted"
         ? current
-        : { ...current, status: "synchronizing" as const },
+        : { ...current, status: "synchronizing" as const, error: Option.none() },
     );
   });
 
   yield* markSynchronizing;
   yield* Effect.forkScoped(
-    subscribeDynamicMapped(
+    subscribeDynamic(
       ORCHESTRATION_V2_WS_METHODS.subscribeThread,
       Effect.fn("EnvironmentThreadState.makeSubscribeInput")(function* (session) {
         let current = yield* SubscriptionRef.get(state);
@@ -906,63 +892,13 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
             : {}),
         };
       }),
-      (_session, stream, input) => {
-        const apply = Stream.mapArrayEffect(
-          (
-            items: readonly [OrchestrationV2ThreadStreamItem, ...OrchestrationV2ThreadStreamItem[]],
-          ) => applyItems(items).pipe(Effect.as(items)),
-        );
-        const expectsMarker = input.requestCompletionMarker === true;
-        // A legacy cursor resume can legitimately stay idle indefinitely.
-        if (!expectsMarker && input.afterSequence !== undefined) return stream.pipe(apply);
-
-        const completesInitialResponse = (item: OrchestrationV2ThreadStreamItem) =>
-          (expectsMarker ? item.kind === "synchronized" : item.kind === "snapshot") ||
-          (item.kind === "event" && item.event.type === "thread.deleted");
-        const missingInitialResponse = Effect.fail(
-          new OrchestrationV2GetThreadProjectionError({
-            threadId,
-            message: "Could not synchronize messages. Retrying…",
-          }),
-        );
-        return Stream.unwrap(
-          Effect.gen(function* () {
-            const received = yield* Deferred.make<void>();
-            const deadline = Deferred.await(received).pipe(
-              Effect.timeoutOrElse({
-                duration: THREAD_INITIAL_RESPONSE_TIMEOUT,
-                orElse: () => missingInitialResponse,
-              }),
-              Effect.andThen(Effect.never),
-            );
-            return stream.pipe(
-              Stream.mapArrayEffect((items) =>
-                items.some(completesInitialResponse)
-                  ? Deferred.succeed(received, undefined).pipe(Effect.as(items))
-                  : Effect.succeed(items),
-              ),
-              Stream.interruptWhen(deadline),
-              apply,
-              Stream.concat(
-                Stream.fromEffect(
-                  Effect.flatMap(Deferred.isDone(received), (done) =>
-                    done ? Effect.void : missingInitialResponse,
-                  ),
-                ).pipe(Stream.drain),
-              ),
-              // Only completing the initial response resets the RPC retry backoff.
-              Stream.filter(completesInitialResponse),
-            );
-          }),
-        );
-      },
       {
         onDefect: () => setStreamError("Could not synchronize the thread."),
         onExpectedFailure: (cause) => setStreamError(formatThreadError(cause)),
         retryExpectedFailureAfter: "250 millis",
         resubscribe: foregroundResubscriptions,
       },
-    ).pipe(Stream.runDrain),
+    ).pipe(Stream.runForEachArray(applyItems)),
   );
 
   return state;

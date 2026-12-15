@@ -4,13 +4,13 @@ import { AccessibilityInfo, Platform, Pressable, View } from "react-native";
 import { AppText as Text } from "../../components/AppText";
 import { SymbolView } from "../../components/AppSymbol";
 
-/** An error shown above the thread composer. */
+/** Why the thread's last message did not send, above the composer until dismissed. */
 export function ComposerErrorNotice({
   message,
   onDismiss,
 }: {
   readonly message: string;
-  readonly onDismiss?: () => void;
+  readonly onDismiss: () => void;
 }) {
   // accessibilityLiveRegion below only reaches TalkBack; VoiceOver needs an
   // explicit announcement.
@@ -35,22 +35,20 @@ export function ComposerErrorNotice({
         >
           {message}
         </Text>
-        {onDismiss ? (
-          <Pressable
-            accessibilityLabel="Dismiss error"
-            accessibilityRole="button"
-            hitSlop={12}
-            onPress={onDismiss}
-            className="p-1 active:opacity-60"
-          >
-            <SymbolView
-              name="xmark"
-              size={14}
-              tintColorClassName="accent-icon-muted"
-              type="monochrome"
-            />
-          </Pressable>
-        ) : null}
+        <Pressable
+          accessibilityLabel="Dismiss error"
+          accessibilityRole="button"
+          hitSlop={12}
+          onPress={onDismiss}
+          className="p-1 active:opacity-60"
+        >
+          <SymbolView
+            name="xmark"
+            size={14}
+            tintColorClassName="accent-icon-muted"
+            type="monochrome"
+          />
+        </Pressable>
       </View>
     </View>
   );

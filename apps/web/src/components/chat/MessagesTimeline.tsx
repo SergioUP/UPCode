@@ -1,10 +1,3 @@
-import {
-  ActivityBadge,
-  ActivityGlyph,
-  LivePreview,
-  TurnUsage,
-  GroupActivity,
-} from "./ExecutionActivity";
 import { ThreadFindTimelineContext } from "./ThreadFindProvider";
 import { shouldPreserveAssistantLineBreaks } from "@upcode/shared/markdownPipeline";
 import { MarkdownFindContext, useFindRevealRef } from "./markdownFindContext";
@@ -2995,12 +2988,7 @@ function AssistantMessageMeta({
         streaming={copyStreaming}
       />
       {projectedItem?.item.type === "assistant_message" ? (
-        <>
-          <AssistantForkButton projectedItem={projectedItem} />
-          {projectedItem.item.providerTurnId && showCopyButton ? (
-            <TurnUsage item={projectedItem.item} environmentId={ctx.activeThreadEnvironmentId} />
-          ) : null}
-        </>
+        <AssistantForkButton projectedItem={projectedItem} />
       ) : null}
       {!message.streaming && (
         <Tooltip>
@@ -3483,15 +3471,6 @@ const V2SubagentGroup = memo(function V2SubagentGroup({
             >
               {statusSummary}
             </span>
-          </span>
-          <span className="hidden items-center gap-1 @sm:flex" aria-hidden>
-            {agents.slice(0, 12).map((agent) => (
-              <span
-                key={agent.item.id}
-                data-agent-state={agent.status}
-                className="h-3 w-1 rounded-full bg-muted-foreground/30 data-[agent-state=running]:bg-info data-[agent-state=completed]:bg-success data-[agent-state=failed]:bg-destructive"
-              />
-            ))}
           </span>
           <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
             <SubagentElapsed agent={subagentGroupTiming(agents)} />
@@ -4106,93 +4085,79 @@ function LiveWorkEntryTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "
   const thoughtIsStatus = thoughtLine !== "" && row.entry === row.thought;
 
   return (
-    <div data-execution-live={stage} className="min-w-0">
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          className={cn(
-            "group/live-work flex w-full min-w-0 max-w-full cursor-pointer rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
-            thoughtLine ? "flex-col items-start" : "min-h-6 items-center",
-          )}
-          aria-label={
-            failed
-              ? `${thoughtLine ? `${thoughtLine} ` : ""}${threadLabel?.text ?? label}, tool call failed`
-              : undefined
+    <button
+      type="button"
+      className={cn(
+        "group/live-work flex w-full max-w-full cursor-pointer rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",
+        thoughtLine ? "flex-col items-start" : "min-h-6 items-center",
+      )}
+      aria-label={
+        failed
+          ? `${thoughtLine ? `${thoughtLine} ` : ""}${threadLabel?.text ?? label}, tool call failed`
+          : undefined
+      }
+      aria-expanded={row.expanded}
+      onClick={() => ctx.onToggleWorkGroup(row.groupId, row.id)}
+    >
+      {thoughtLine ? (
+        // The latest thought's first sentence sits above the status line as an
+        // ordinary work-log row, so a finding never hides behind the next tool call.
+        <WorkLogRow
+          icon={
+            <span className="flex size-4 items-center justify-center text-icon-muted">
+              <ToolActivityIconView
+                icon={undefined}
+                fallbackName="brain"
+                className="block size-4 shrink-0 stroke-2"
+                muted
+              />
+            </span>
           }
-          aria-expanded={row.expanded}
-          onClick={() => ctx.onToggleWorkGroup(row.groupId, row.id)}
-        >
-          {thoughtLine ? (
-            // The latest thought's first sentence sits above the status line as an
-            // ordinary work-log row, so a finding never hides behind the next tool call.
-            <WorkLogRow
-              icon={
-                <span className="flex size-4 items-center justify-center text-icon-muted">
-                  <ToolActivityIconView
-                    icon={undefined}
-                    fallbackName="brain"
-                    className="block size-4 shrink-0 stroke-2"
-                    muted
-                  />
-                </span>
-              }
-              label={<span className="line-clamp-4">{thoughtLine}</span>}
-              wrapLabel
-            />
-          ) : null}
-          <LiveActivityRow
-            label={
-              thoughtIsStatus ? (
-                row.active ? (
-                  "Thinking · click to see details"
-                ) : (
-                  "Thought"
-                )
-              ) : row.entry.questionAnswer && hasQuestionAnswer(row.entry.questionAnswer) ? (
-                <span className="flex min-w-0 gap-1.5">
-                  <span className="min-w-0 truncate">{label}</span>
-                  <span className="min-w-0 truncate text-foreground">
-                    {getQuestionAnswerPreview(row.entry.questionAnswer)}
-                  </span>
-                </span>
-              ) : row.entry.itemType === "reasoning" ? (
-                <ReactMarkdown
-                  remarkPlugins={[
-                    remarkGfm,
-                    [remarkThoughtPreview, row.active ? "Thinking" : "Thought"],
-                  ]}
-                >
-                  {row.entry.detail ?? label}
-                </ReactMarkdown>
-              ) : threadLabel ? (
-                <ThreadReadLabel
-                  label={threadLabel}
-                  environmentId={ctx.activeThreadEnvironmentId}
-                  linked={false}
-                />
-              ) : (
-                label
-              )
-            }
-            iconName={workEntryIconName(row.entry)}
-            toolIcon={row.entry.toolIcon ?? row.entry.toolSource?.icon}
-            failed={failed}
-            active={row.active}
-            {...(stage ? { stage } : {})}
-          />
-        </button>
-        {row.active && row.entry.structuredPayload?.providerTurnId ? (
-          <TurnUsage
-            live
-            item={row.entry.structuredPayload}
-            environmentId={ctx.activeThreadEnvironmentId}
-          />
-        ) : null}
-      </div>
-      {!row.expanded && row.entry.structuredPayload ? (
-        <LivePreview item={row.entry.structuredPayload} />
+          label={<span className="line-clamp-4">{thoughtLine}</span>}
+          wrapLabel
+        />
       ) : null}
-    </div>
+      <LiveActivityRow
+        label={
+          thoughtIsStatus ? (
+            row.active ? (
+              "Thinking · click to see details"
+            ) : (
+              "Thought"
+            )
+          ) : row.entry.questionAnswer && hasQuestionAnswer(row.entry.questionAnswer) ? (
+            <span className="flex min-w-0 gap-1.5">
+              <span className="min-w-0 truncate">{label}</span>
+              <span className="min-w-0 truncate text-foreground">
+                {getQuestionAnswerPreview(row.entry.questionAnswer)}
+              </span>
+            </span>
+          ) : row.entry.itemType === "reasoning" ? (
+            <ReactMarkdown
+              remarkPlugins={[
+                remarkGfm,
+                [remarkThoughtPreview, row.active ? "Thinking" : "Thought"],
+              ]}
+            >
+              {row.entry.detail ?? label}
+            </ReactMarkdown>
+          ) : threadLabel ? (
+            <ThreadReadLabel
+              label={threadLabel}
+              environmentId={ctx.activeThreadEnvironmentId}
+              linked={false}
+            />
+          ) : (
+            label
+          )
+        }
+        iconName={workEntryIconName(row.entry)}
+        toolIcon={row.entry.toolIcon ?? row.entry.toolSource?.icon}
+        failed={failed}
+        active={row.active}
+        {...(stage ? { stage } : {})}
+      />
+    </button>
   );
 }
 
@@ -4247,13 +4212,6 @@ function WorkGroupToggleTimelineRow({
   const ctx = use(TimelineRowCtx);
   return (
     <WorkGroupHeader
-      activity={
-        <GroupActivity
-          count={row.hiddenCount}
-          kinds={row.activityKinds}
-          failures={row.failureCount}
-        />
-      }
       label={row.summary}
       iconName={row.summaryToolIcon ?? row.toolSurface ?? toolGroupSummaryIconName(row.summaryKind)}
       toolIcon={row.toolIcon}
@@ -4267,7 +4225,6 @@ function WorkGroupToggleTimelineRow({
 }
 
 function WorkGroupHeader(props: {
-  activity?: ReactNode;
   label: string;
   iconName: WorkEntryIconName;
   toolIcon?: ToolActivityIcon | undefined;
@@ -4281,7 +4238,6 @@ function WorkGroupHeader(props: {
   return (
     <WorkLogButton
       ref={props.active && !props.failed ? observeVisibleAnimation : undefined}
-      data-execution-group=""
       aria-label={props.failed ? `${props.label}, tool call failed` : props.label}
       aria-expanded={props.expanded}
       onClick={props.onToggle}
@@ -4299,19 +4255,7 @@ function WorkGroupHeader(props: {
         </span>
       }
       trailing={
-        <>
-          {props.activity}
-          <TimelineRowTimestamp
-            createdAt={props.createdAt}
-            timestampFormat={props.timestampFormat}
-          />
-          <ChevronRightIcon
-            className={cn(
-              "size-3.5 text-muted-foreground motion-safe:transition-transform",
-              props.expanded && "rotate-90",
-            )}
-          />
-        </>
+        <TimelineRowTimestamp createdAt={props.createdAt} timestampFormat={props.timestampFormat} />
       }
     />
   );
@@ -5517,32 +5461,21 @@ function ReasoningTraceContent({ entries }: { entries: ReadonlyArray<TimelineWor
   return (
     <WorkLogDetails>
       {entries.map((entry) => (
-        <div key={entry.id} data-reasoning-part="" className="relative border-l border-border pl-3">
-          <span
-            aria-hidden
-            className="absolute -left-1 top-1.5 size-2 rounded-full bg-ring ring-2 ring-background"
-          />
-          {entry.structuredPayload?.type === "reasoning" &&
-          entry.structuredPayload.stream === "summary" ? (
-            <span className="mb-1 block font-mono text-3xs text-muted-foreground">
-              Reasoning summary
-            </span>
-          ) : null}
-          <ChatMarkdown
-            className="text-foreground"
-            text={entry.detail ?? ""}
-            cwd={ctx.markdownCwd}
-            threadRef={ctx.threadRef ?? undefined}
-            skills={ctx.skills}
-            isStreaming={
-              isWorking && entry.runId === latestRunId && entry.toolLifecycleStatus === "inProgress"
-            }
-            headingLevelOffset={MESSAGE_HEADING_LEVEL}
-            onUseArtifactTemplate={ctx.onUseArtifactTemplate}
-            onImageExpand={ctx.onImageExpand}
-            lineBreaks
-          />
-        </div>
+        <ChatMarkdown
+          key={entry.id}
+          className="text-foreground"
+          text={entry.detail ?? ""}
+          cwd={ctx.markdownCwd}
+          threadRef={ctx.threadRef ?? undefined}
+          skills={ctx.skills}
+          isStreaming={
+            isWorking && entry.runId === latestRunId && entry.toolLifecycleStatus === "inProgress"
+          }
+          headingLevelOffset={MESSAGE_HEADING_LEVEL}
+          onUseArtifactTemplate={ctx.onUseArtifactTemplate}
+          onImageExpand={ctx.onImageExpand}
+          lineBreaks
+        />
       ))}
     </WorkLogDetails>
   );
@@ -5556,18 +5489,11 @@ type WorkEntryRowProps = {
 };
 
 function resolveWorkLogStage(entry: TimelineWorkEntry, active: boolean): WorkLogStage | undefined {
-  if (
-    entry.structuredPayload?.status === "interrupted" ||
-    entry.structuredPayload?.status === "cancelled"
-  )
-    return "stopped";
   if (workEntryDisplayIndicatesToolFailure(entry)) return "failed";
   if (entry.toolLifecycleStatus === "completed")
     return workLogEntryIsToolLike(entry) ? "completed" : undefined;
   if (!active && entry.toolLifecycleStatus !== "inProgress") return undefined;
   if (entry.requestKind || entry.itemType === "user_input_request") return "waiting";
-  const kind = entry.structuredPayload?.activity?.kind;
-  if (kind === "sleep" || kind === "review" || kind === "hook" || kind === "image") return kind;
   if (entry.itemType === "reasoning") return "thinking";
   const action = toolGroupAction(entry);
   if (action === "read" || action === "search" || action === "code-search") return "reading";
@@ -5739,7 +5665,7 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
   // Reads and skills expand to plain text instead of the item inspector. A
   // skill's heading already names it, so only its arguments are left to show.
   const plainOutput =
-    toolGroupAction(workEntry) === "read" && !payload?.activity
+    toolGroupAction(workEntry) === "read"
       ? workEntryReadOutput(workEntry, workspaceRoot)
       : skill
         ? (skill.args ?? null)
@@ -5837,30 +5763,22 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
   return (
     <WorkLogRow
       activityCard
-      data-execution-kind={
-        payload?.activity?.tests ? "tests" : (payload?.activity?.kind ?? payload?.type)
-      }
       data-studio-work-row={stage}
       data-v2-item-type={workEntry.projectedItem?.item.type}
       data-v2-item-visibility={workEntry.projectedItem?.visibility}
       {...rowToggleProps}
       icon={
         <span
-          data-activity-glyph=""
           className={iconWrapperClass}
           role={showFailedIndicator ? "img" : undefined}
           aria-label={showFailedIndicator ? "Tool call failed" : undefined}
         >
-          {payload?.activity && !entryToolIcon && !showFailedIndicator ? (
-            <ActivityGlyph item={payload} />
-          ) : (
-            <ToolActivityIconView
-              icon={entryToolIcon}
-              fallbackName={entryIconName}
-              className="block size-5 shrink-0 stroke-2"
-              muted={false}
-            />
-          )}
+          <ToolActivityIconView
+            icon={entryToolIcon}
+            fallbackName={entryIconName}
+            className="block size-5 shrink-0 stroke-2"
+            muted={false}
+          />
         </span>
       }
       label={
@@ -5910,7 +5828,6 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
       }
       trailing={
         <>
-          {payload && <ActivityBadge item={payload} />}
           {fileChange &&
           (fileChange.additions !== undefined || fileChange.deletions !== undefined) ? (
             <DiffStatLabel
