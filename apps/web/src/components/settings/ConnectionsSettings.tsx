@@ -79,6 +79,7 @@ import {
   SettingsSection,
   useRelativeTimeTick,
 } from "./settingsLayout";
+import { SyncSettings } from "./SyncSettings";
 import { LocalEnvironmentSetting } from "./LocalEnvironmentSetting";
 import { searchableSetting } from "./settingsSearch";
 import { EnvironmentIconMenu } from "./EnvironmentIconPicker";
@@ -4064,6 +4065,7 @@ export function ConnectionsSettings() {
   return (
     <SettingsPageContainer>
       {primarySettings}
+      {desktopBridge?.upcodeSync && <SyncSettings />}
       <SettingsSection
         {...searchableSetting("remote-environments")}
         title="Environments"

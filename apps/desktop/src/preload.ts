@@ -122,6 +122,14 @@ contextBridge.exposeInMainWorld("desktopBridge", {
     ipcRenderer.sendSync(IpcChannels.GET_LOCAL_ENVIRONMENT_ENABLED_CHANNEL) !== false,
   setLocalEnvironmentEnabled: (enabled) =>
     ipcRenderer.invoke(IpcChannels.SET_LOCAL_ENVIRONMENT_ENABLED_CHANNEL, enabled),
+  upcodeSync: (command) => ipcRenderer.invoke(IpcChannels.UPCODE_SYNC, command),
+  onUpcodeSync: (listener) => {
+    const changed = () => listener();
+    ipcRenderer.on(IpcChannels.UPCODE_SYNC_CHANGED, changed);
+    return () => {
+      ipcRenderer.removeListener(IpcChannels.UPCODE_SYNC_CHANGED, changed);
+    };
+  },
   getClientSettings: () => ipcRenderer.invoke(IpcChannels.GET_CLIENT_SETTINGS_CHANNEL),
   setClientSettings: (settings) =>
     ipcRenderer.invoke(IpcChannels.SET_CLIENT_SETTINGS_CHANNEL, settings),

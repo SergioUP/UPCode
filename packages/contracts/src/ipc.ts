@@ -1152,7 +1152,49 @@ export const DesktopAgentBarState = Schema.NullOr(
   Schema.Array(DesktopAgentBarEntry).check(Schema.isMaxLength(500)),
 );
 
+export const SyncCommand = Schema.Struct({
+  action: Schema.Literals([
+    "status",
+    "enable",
+    "disable",
+    "font-local",
+    "font-shared",
+    "native-on",
+    "native-off",
+    "font-on",
+    "font-off",
+    "sync",
+    "history",
+    "font",
+  ]),
+  threadId: Schema.optionalKey(Schema.String),
+  size: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 12, maximum: 20 }))),
+});
+export const SyncStatus = Schema.Struct({
+  configured: Schema.Boolean,
+  enabled: Schema.Boolean,
+  native: Schema.Boolean,
+  font: Schema.Boolean,
+  name: Schema.String,
+  url: Schema.String,
+  state: Schema.String,
+  pending: Schema.Number,
+  conflicts: Schema.Number,
+  fontConflict: Schema.NullOr(Schema.Number),
+  sessions: Schema.Array(
+    Schema.Struct({ id: Schema.String, driver: Schema.String, state: Schema.String }),
+  ),
+  blocked: Schema.Boolean,
+  cursor: Schema.String,
+  size: Schema.NullOr(Schema.Number),
+  threads: Schema.Array(Schema.Struct({ id: Schema.String, title: Schema.String })),
+  messages: Schema.Array(
+    Schema.Struct({ id: Schema.String, role: Schema.String, text: Schema.String }),
+  ),
+});
 export interface DesktopBridge {
+  upcodeSync?: (command: typeof SyncCommand.Type) => Promise<typeof SyncStatus.Type>;
+  onUpcodeSync?: (listener: () => void) => () => void;
   getAppBranding: () => DesktopAppBranding | null;
   /** Absolute path of a dropped or picked file; absent on desktop builds predating it. */
   getPathForFile?: (file: File) => string;

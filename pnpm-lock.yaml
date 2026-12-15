@@ -252,6 +252,9 @@ importers:
       tldts:
         specifier: 'catalog:'
         version: 7.4.2
+      ws:
+        specifier: 8.22.0
+        version: 8.22.0(bufferutil@4.1.0)(utf-8-validate@6.0.6)
     devDependencies:
       '@effect/vitest':
         specifier: 4.0.2
@@ -259,6 +262,9 @@ importers:
       '@types/node':
         specifier: 24.12.4
         version: 24.12.4
+      '@types/ws':
+        specifier: 8.18.2
+        version: 8.18.2
       acorn:
         specifier: 8.16.0
         version: 8.16.0

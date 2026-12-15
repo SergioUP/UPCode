@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 
 import { receiveProviderAuthCallback, cancelProviderAuthCallback } from "./methods/providerAuth.ts";
 import * as DesktopIpc from "./DesktopIpc.ts";
+import { installSync } from "../sync/install.ts";
 import { installNotificationBadge } from "./methods/notificationBadge.ts";
 import { installAgentBar } from "./methods/agentBar.ts";
 import { getClientSettings, setClientSettings } from "./methods/clientSettings.ts";
@@ -87,6 +88,7 @@ import {
 export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers")(function* () {
   const ipc = yield* DesktopIpc.DesktopIpc;
   yield* installNotificationBadge();
+  yield* installSync();
   yield* installAgentBar();
   yield* PreviewIpc.installPreviewEventForwarding();
 
