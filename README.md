@@ -181,10 +181,10 @@ El workflow **UPCode Windows release** (`.github/workflows/upcode-windows-releas
 
 ## Datos y privacidad
 
-- Todo vive en tu máquina: `%USERPROFILE%\.upcode\userdata` (Windows). Ahí están `statev2.sqlite`, los ajustes, los secretos y los logs.
+- En Windows, `%USERPROFILE%\.upcode\userdata` contiene la base local `statev2.sqlite`, los ajustes, los secretos del servidor local y los logs.
 - El PAT y las credenciales se guardan en `secrets/`, en ficheros del usuario fuera del repositorio. No van cifrados con la clave del sistema: trata esa carpeta como tratarías un `.env`.
 - Los agentes corren como subprocesos con tus credenciales de proveedor, igual que si los lanzaras a mano.
-- La app solo sale a la red para hablar con tu proveedor de IA, con Azure DevOps (cuando se lo pides) y con las releases de este repositorio para actualizarse.
+- La app usa la red para proveedores, integraciones y actualizaciones. [UPCode Sync](docs/upcode-sync/first-release.md) es experimental y está desactivado por defecto. Si lo configuras y activas, el servidor elegido recibirá títulos y mensajes de los proyectos autorizados, incluidos los futuros. Usa solo datos de prueba. Las credenciales de Sync se guardan en el llavero del sistema.
 
 ## Límites conocidos y lo que viene
 
