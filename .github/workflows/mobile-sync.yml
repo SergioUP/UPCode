@@ -1,0 +1,50 @@
+name: UPCode Sync
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - mobile/**
+      - apps/mobile/assets/**
+      - apps/web/public/themes/shinobi/wallpaper.webp
+      - assets/**
+      - infra/sync/**
+      - apps/server/src/cloud/**
+      - .github/workflows/mobile-sync.yml
+  push:
+    branches: [main]
+    paths:
+      - mobile/**
+      - apps/mobile/assets/**
+      - apps/web/public/themes/shinobi/wallpaper.webp
+      - assets/**
+      - infra/sync/**
+      - apps/server/src/cloud/**
+      - .github/workflows/mobile-sync.yml
+
+permissions:
+  contents: read
+
+jobs:
+  mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "26.15.1"
+      - run: python3 mobile/client.py test
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: infra/sync/service
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - run: npm ci --ignore-scripts
+      - run: npm test
