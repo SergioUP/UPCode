@@ -35,6 +35,7 @@ export const SETTINGS_DEVICE_ONLY_PATHS: ReadonlySet<string> = new Set([
   "/settings/gui",
   "/settings/snap-shot",
   "/settings/connections",
+  "/settings/sync",
 ]);
 
 interface SettingsScopeMenuProps {

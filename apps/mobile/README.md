@@ -1,5 +1,10 @@
 # UPCode Mobile
 
+The current UPCode Sync development client uses the [pinned mobile workspace](../../mobile/README.md).
+Use the root `mobile:prepare`, `mobile:android`, `mobile:ios` and `mobile:dev` commands.
+The source in this directory is the previous client retained for compatibility with the
+desktop workspace. Its Expo and EAS release commands do not build the pinned client.
+
 > [!WARNING]
 > UPCode Mobile is currently in development and is not distributed yet. If you want to try it out, you can build it from source.
 

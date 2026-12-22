@@ -28,6 +28,7 @@ import {
 } from "../../state/use-remote-environment-registry";
 import { SymbolView } from "../../components/AppSymbol";
 import { hasCloudPublicConfig } from "../cloud/publicConfig";
+import { SyncForm } from "./SyncScreen";
 import { CloudEnvironmentRows } from "./CloudEnvironmentRows";
 import { splitEnvironmentSections } from "./environmentSections";
 
@@ -224,6 +225,7 @@ export function ConnectionsNewRouteScreen({
         }}
       >
         <View collapsable={false} className="gap-6.5">
+          {!params.routeFor ? <SyncForm /> : null}
           <PairingScanCard
             cameraActive={cameraPermission?.granted === true && screenFocused && !scanComplete}
             onScan={handleQrScan}
@@ -233,7 +235,9 @@ export function ConnectionsNewRouteScreen({
           />
 
           <View collapsable={false} className="gap-2">
-            <Text className="px-4 text-sm font-upcode-medium text-foreground-muted">Or enter it</Text>
+            <Text className="px-4 text-sm font-upcode-medium text-foreground-muted">
+              Or enter it
+            </Text>
             <View
               collapsable={false}
               className={cn(
@@ -361,7 +365,10 @@ function PairingScanCard(props: {
                 weight="light"
               />
               <Text
-                className={cn("font-upcode-medium text-sm", light ? "text-black/70" : "text-white/80")}
+                className={cn(
+                  "font-upcode-medium text-sm",
+                  light ? "text-black/70" : "text-white/80",
+                )}
               >
                 Tap to scan
               </Text>

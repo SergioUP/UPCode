@@ -1,3 +1,4 @@
+import { syncBasePath } from "@upcode/shared/remote";
 import {
   type AssetCreateUrlInput,
   type AssetCreateUrlResult,
@@ -57,6 +58,10 @@ export function parseAssetCollectionKey(
 
 export function resolveAssetUrl(httpBaseUrl: string, relativeUrl: string): string | null {
   try {
+    const path = syncBasePath(new URL(httpBaseUrl));
+    if (path !== "/" && relativeUrl.startsWith("/api/")) {
+      return new URL(path + relativeUrl.slice(1), httpBaseUrl).toString();
+    }
     return new URL(relativeUrl, httpBaseUrl).toString();
   } catch {
     return null;

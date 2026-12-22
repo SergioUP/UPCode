@@ -1,5 +1,5 @@
 import type { DesktopSshEnvironmentTarget, EnvironmentId } from "@upcode/contracts";
-import { resolveRemotePairingTarget } from "@upcode/shared/remote";
+import { resolveRemotePairingTarget, syncBasePath, syncConnectionId } from "@upcode/shared/remote";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -98,7 +98,10 @@ const resolvePairingTarget = Effect.fn("clientRuntime.connection.onboarding.reso
  * reuses the id and replaces that route.
  */
 function bearerConnectionId(environmentId: EnvironmentId, httpBaseUrl: string): string {
-  return `bearer:${environmentId}:${new URL(httpBaseUrl).origin}`;
+  const url = new URL(httpBaseUrl);
+  return syncBasePath(url) === "/"
+    ? `bearer:${environmentId}:${url.origin}`
+    : syncConnectionId(environmentId, url.origin);
 }
 
 function differentMachineError(label: string) {
@@ -213,6 +216,12 @@ export const prepareBearerConnectionUpdate = Effect.fn(
     });
   }
 
+  if (entry.target.connectionId.startsWith("sync:")) {
+    return yield* new ConnectionBlockedError({
+      reason: "configuration",
+      detail: "Manage this connection in UPCode Sync.",
+    });
+  }
   const credential = options.credential;
   if (Option.isNone(credential) || !isBearerCredential(credential.value)) {
     return yield* new ConnectionBlockedError({

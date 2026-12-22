@@ -673,7 +673,37 @@ class EnvironmentPullRequestsHttpApi extends HttpApiGroup.make("pullRequests").a
   }).middleware(EnvironmentAuthenticatedAuth),
 ) {}
 
+export const MobileSyncStatus = Schema.Struct({
+  origin: Schema.String,
+  email: Schema.String,
+  state: Schema.Literals(["disabled", "connecting", "online", "expired"]),
+  expires: Schema.Number,
+});
+
 class EnvironmentConnectHttpApi extends HttpApiGroup.make("connect")
+  .add(
+    HttpApiEndpoint.get("syncStatus", "/api/sync", {
+      headers: OptionalBearerHeaders,
+      success: MobileSyncStatus,
+      error: EnvironmentHttpCloudErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("syncConfigure", "/api/sync", {
+      headers: OptionalBearerHeaders,
+      payload: Schema.Union([
+        Schema.Struct({
+          action: Schema.Literal("login"),
+          origin: Schema.String,
+          email: Schema.String,
+          password: Schema.String,
+        }),
+        Schema.Struct({ action: Schema.Literal("logout") }),
+      ]),
+      success: MobileSyncStatus,
+      error: EnvironmentHttpCloudErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
   .add(
     HttpApiEndpoint.post("linkProof", "/api/connect/link-proof", {
       headers: OptionalBearerHeaders,

@@ -26,6 +26,7 @@ export type SettingsPath =
   | "/settings/scheduled-tasks"
   | "/settings/source-control"
   | "/settings/storage"
+  | "/settings/sync"
   | "/settings/connections"
   | "/settings/archived";
 
@@ -107,6 +108,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/source-control": "Source Control",
   "/settings/storage": "Storage",
   "/settings/connections": "Connections",
+  "/settings/sync": "UPCode Sync",
   "/settings/archived": "Archive",
 };
 
@@ -951,6 +953,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: ["machine glyph sidebar mac mini studio laptop desktop server cloud vm"],
   },
   {
+    id: "upcode-sync",
+    title: "UPCode Sync",
+    to: "/settings/sync",
+    targetId: "upcode-sync",
+    searchTerms: ["mobile account server sincronizar conexión correo contraseña"],
+  },
+  {
     id: "local-environment",
     title: "Local environment",
     to: "/settings/connections",
@@ -1071,6 +1080,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/source-control": "environment-defaults",
   "/settings/storage": "project-defaults",
   "/settings/connections": "connections",
+  "/settings/sync": null,
   "/settings/scheduled-tasks": null,
   "/settings/archived": "project-defaults",
 };

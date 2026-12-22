@@ -3,32 +3,21 @@
 Connect a phone, browser, or another desktop app to UPCode running on a different
 machine. That machine must stay running and reachable while you work.
 
-## UPCode Connect
+## UPCode Sync
 
-UPCode Connect makes an environment available to your other devices without setting
-up router forwarding. In the desktop app on the host, open **Settings →
-Connections**, sign in, and enable **UPCode Connect** for that environment.
+Use your [self-hosted Sync server](../../infra/sync/README.md) to reach your
+computers from the mobile app. On each computer, open **Settings → UPCode Sync**
+as an administrator. Enter the server's HTTPS address, email and password.
+Keep UPCode running on each computer.
 
-For a command-line host, run:
+On your phone, open **Settings → UPCode Sync** or **Add environment**. Use
+the same address and account to connect to the computers that are online.
+Choose **Actualizar equipos** to find computers that came online later.
+Projects and conversations stay on the computers that own them.
 
-```bash
-upcode connect
-```
-
-Follow the sign-in instructions. Setup offers a
-[background service](./background-service.md); if you decline it, start the
-server with `upcode serve`. Saving your sign-in alone does not make the machine
-reachable.
-
-On your other device, sign in to the same UPCode Connect account and choose the
-environment. Over SSH, the CLI prints a browser link and a short code. Open the
-link on any device, confirm the code matches, and approve. The CLI continues on
-its own, so you do not need to forward an OAuth callback port.
-
-UPCode Connect renews access credentials when needed without disconnecting a healthy
-connection. Pull request diffs and provider settings keep working after the
-previous credential expires. A failed renewal affects that request; it does not
-disconnect an otherwise healthy conversation.
+Sign out on the phone to remove its Sync connections. You can also disconnect
+one computer from its own Sync settings. Only use a server you trust. Your Sync
+account can operate agents, edit files and run terminal commands on linked computers.
 
 ## Pair over a LAN or private network
 
@@ -318,13 +307,13 @@ configuration. It is not a live reachability check. If the environment appears
 offline, run `upcode service status` and read the displayed log. If it disappears
 when SSH closes, see [background-service troubleshooting](./background-service.md#troubleshooting).
 
-| Error                                                     | Recovery                                                                                                                                    |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `environment_link_limit_exceeded` or managed tunnel limit | Deregister an unused environment, then restart UPCode on the host.                                                                         |
+| Error                                                     | Recovery                                                                                                                                                |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `environment_link_limit_exceeded` or managed tunnel limit | Deregister an unused environment, then restart UPCode on the host.                                                                                      |
 | `auth_invalid` or `invalid_bearer`                        | Run `upcode connect login`. If credentials were revoked, run `upcode connect logout`, then `upcode connect` again. Restart the server after signing in. |
-| Expired or invalid link proof                             | Check the host's date and time, update UPCode, then restart it.                                                                            |
-| HTTP 403 without a recognized error                       | Check relay access, proxies, and firewall rules. Keep any Cloudflare Ray ID for a bug report.                                               |
-| HTTP 408, 429, or 5xx                                     | Check network and relay availability. Startup retries temporary failures for up to ten minutes.                                             |
+| Expired or invalid link proof                             | Check the host's date and time, update UPCode, then restart it.                                                                                         |
+| HTTP 403 without a recognized error                       | Check relay access, proxies, and firewall rules. Keep any Cloudflare Ray ID for a bug report.                                                           |
+| HTTP 408, 429, or 5xx                                     | Check network and relay availability. Startup retries temporary failures for up to ten minutes.                                                         |
 
 After fixing a permanent rejection, restart the host's server. On Linux, use
 `systemctl --user restart upcode.service` for the background service. For a

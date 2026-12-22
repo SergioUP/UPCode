@@ -16,6 +16,7 @@ import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
 import { requireEnvironmentScope } from "../auth/http.ts";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
+import { UpcodeSync } from "./UpcodeSync.ts";
 import * as CloudLink from "./CloudLink.ts";
 import type { RelayRequestError } from "./relayResponse.ts";
 import { traceRelayRequest } from "./traceRelayRequest.ts";
@@ -110,7 +111,25 @@ export const layer = HttpApiBuilder.group(
   "connect",
   Effect.fnUntraced(function* (handlers) {
     const cloudLink = yield* CloudLink.CloudLink;
+    const sync = yield* UpcodeSync;
     return handlers
+      .handle("syncStatus", () =>
+        requireEnvironmentScope(AuthRelayWriteScope).pipe(Effect.andThen(sync.status)),
+      )
+      .handle("syncConfigure", ({ payload }) =>
+        requireEnvironmentScope(AuthRelayWriteScope).pipe(
+          Effect.andThen(
+            sync.configure(payload).pipe(
+              Effect.mapError(
+                () =>
+                  new EnvironmentHttpBadRequestError({
+                    message: "Check the Sync server and account.",
+                  }),
+              ),
+            ),
+          ),
+        ),
+      )
       .handle("linkProof", ({ payload }) =>
         Effect.gen(function* () {
           yield* requireEnvironmentScope(AuthRelayWriteScope);

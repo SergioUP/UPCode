@@ -181,6 +181,11 @@ function routeAddressKey(route: ConnectionRoute): string | null {
 
 /** Short user-facing route description: "LAN", "Tailscale", "VPN", "UPCode Connect", a URL, or an SSH host. */
 export function connectionRouteLabel(route: ConnectionRoute): string {
+  if (
+    route.target._tag === "BearerConnectionTarget" &&
+    route.target.connectionId.startsWith("sync:")
+  )
+    return "UPCode Sync";
   switch (connectionRouteKind(route)) {
     case "relay":
       return "UPCode Connect";
@@ -250,6 +255,9 @@ export function mergeLearnedRoutes(input: {
   // A route learned over another learned route inherits what that one uses:
   // the UPCode Connect credential, or the paired token it borrows.
   const activeProfile = Option.getOrNull(input.activeRoute.profile);
+  // A Sync session is bound to the user's relay, including after reconnects.
+  if (active._tag === "BearerConnectionTarget" && active.connectionId.startsWith("sync:"))
+    return null;
   const authorization =
     active._tag === "RelayConnectionTarget" ||
     (activeProfile?._tag === "BearerConnectionProfile" &&

@@ -1,0 +1,35 @@
+// Ninja in Android CMake 3.22 cannot open the normal pnpm paths on Windows.
+def root = new File(System.getenv("LOCALAPPDATA"), "UPCode/mobile-cxx")
+gradle.beforeProject { p ->
+    if (p.path == ":app") {
+        def modules = new File(p.rootDir.parentFile, "node_modules")
+        def cmakeFile = p.file("build/generated/autolinking/src/main/jni/Android-autolinking.cmake")
+        p.tasks.configureEach { task ->
+            if (task.name == "generateAutolinkingNewArchitectureFiles") {
+                task.doLast {
+                    // Use the short pnpm junction only when it points at exactly the same sources.
+                    def original = cmakeFile.getText("UTF-8")
+                    def adjusted = original.replaceAll(/"([A-Za-z]:\/[^"]+\/node_modules\/\.pnpm\/[^"]+?\/node_modules\/)([^"]+)"/) { match, prefix, path ->
+                        def shorter = new File(modules, path)
+                        if (!shorter.isDirectory() || !java.nio.file.Files.isSameFile(
+                                shorter.toPath(), new File(prefix + path).toPath())) return match
+                        return '"' + shorter.absolutePath.replace('\\', '/') + '/"'
+                    }
+                    if (adjusted != original) cmakeFile.setText(adjusted, "UTF-8")
+                }
+            }
+        }
+    }
+    ["com.android.application", "com.android.library"].each { plugin ->
+        p.pluginManager.withPlugin(plugin) {
+            p.extensions.getByName("androidComponents").finalizeDsl { dsl ->
+                if (p.path == ":app" || dsl.externalNativeBuild.cmake.path != null) {
+                    def id = Integer.toHexString((p.rootDir.canonicalPath + p.path).hashCode())
+                    def path = p.path == ":app" ? new File(p.rootDir, "../../../c").canonicalFile : new File(root, id)
+                    dsl.externalNativeBuild.cmake.buildStagingDirectory = path
+                    dsl.defaultConfig.externalNativeBuild.cmake.arguments.add(p.path == ":app" ? "-DCMAKE_OBJECT_PATH_MAX=249" : "-DCMAKE_OBJECT_PATH_MAX=210")
+                }
+            }
+        }
+    }
+}

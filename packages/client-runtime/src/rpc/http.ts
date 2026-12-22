@@ -1,3 +1,4 @@
+import { syncBasePath } from "@upcode/shared/remote";
 import {
   EnvironmentHttpApi,
   EnvironmentHttpCommonError,
@@ -88,7 +89,7 @@ export const layerRemoteHttpClient = (
 
 const remoteApiBaseUrl = (httpBaseUrl: string): string => {
   const url = new URL(httpBaseUrl);
-  url.pathname = "/";
+  url.pathname = syncBasePath(url);
   url.search = "";
   url.hash = "";
   return url.toString();

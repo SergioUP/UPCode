@@ -78,6 +78,11 @@ function ConfiguredSettingsRouteScreen() {
       >
         <SettingsSection title="Connections">
           <SettingsRow
+            icon="point.3.connected.trianglepath.dotted"
+            label="UPCode Sync"
+            target="SettingsSync"
+          />
+          <SettingsRow
             icon="person.crop.circle"
             label="UPCode Account"
             value={accountLabel}
@@ -117,6 +122,11 @@ function LocalSettingsRouteScreen() {
         }}
       >
         <SettingsSection title="Connections">
+          <SettingsRow
+            icon="point.3.connected.trianglepath.dotted"
+            label="UPCode Sync"
+            target="SettingsSync"
+          />
           <SettingsRow
             icon="desktopcomputer"
             label="Environments"

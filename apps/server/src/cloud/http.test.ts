@@ -12,6 +12,7 @@ import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as AuthHttp from "../auth/http.ts";
 import * as CloudLink from "./CloudLink.ts";
+import { UpcodeSync } from "./UpcodeSync.ts";
 import * as ConnectHttp from "./http.ts";
 
 class ConnectTestApi extends HttpApi.make("environment").add(EnvironmentHttpApi.groups.connect) {}
@@ -25,6 +26,7 @@ type HealthFailure = Effect.Error<
 const answerHealthWith = async (failure: HealthFailure) => {
   const layerRoutes = HttpApiBuilder.layer(ConnectTestApi).pipe(
     Layer.provide(ConnectHttp.layer),
+    Layer.provide(Layer.mock(UpcodeSync)({})),
     Layer.provide(
       Layer.mock(CloudLink.CloudLink)({
         answerHealthRequest: () => Effect.fail(failure),
