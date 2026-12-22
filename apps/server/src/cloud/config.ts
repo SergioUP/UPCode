@@ -43,38 +43,6 @@ export function isAgentActivityPublishingEnabledValue(value: string | null): boo
   return value === "true";
 }
 
-/** Whether agent-activity publishes currently leave this environment: the
-    publish opt-in secret is enabled and the relay link credentials exist.
-    Mirrors the per-publish gate in AgentAwarenessRelay, so the descriptor
-    capability never advertises publishing that the publisher would skip. */
-export const readAgentActivityPublishingActive = (
-  secrets: ServerSecretStore.ServerSecretStore["Service"],
-): Effect.Effect<boolean> =>
-  Effect.gen(function* () {
-    const readSecretString = (name: string) =>
-      secrets
-        .get(name)
-        .pipe(
-          Effect.map((bytes) =>
-            Option.isSome(bytes) ? new TextDecoder().decode(bytes.value) : null,
-          ),
-        );
-    const [enabled, url, environmentCredential] = yield* Effect.all([
-      readSecretString(PUBLISH_AGENT_ACTIVITY_SECRET),
-      readSecretString(RELAY_URL_SECRET),
-      readSecretString(RELAY_ENVIRONMENT_CREDENTIAL_SECRET),
-    ]);
-    // Empty strings are as unconfigured as missing files: the publisher's
-    // truthiness gate skips them, so the capability must too.
-    return (
-      isAgentActivityPublishingEnabledValue(enabled) &&
-      url !== null &&
-      url !== "" &&
-      environmentCredential !== null &&
-      environmentCredential !== ""
-    );
-  }).pipe(Effect.orElseSucceed(() => false));
-
 /** A non-empty secret as text, or null when it is missing, empty or unreadable. */
 const readSecretString = (name: string) =>
   ServerSecretStore.ServerSecretStore.pipe(

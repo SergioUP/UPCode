@@ -10,6 +10,8 @@ const Session = Schema.Struct({
   origin: Schema.String,
   email: Schema.String,
   ids: Schema.Array(EnvironmentId),
+  labels: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  access: Schema.optional(Schema.Struct({ clientId: Schema.String, clientSecret: Schema.String })),
 });
 export type Session = typeof Session.Type;
 
@@ -17,9 +19,20 @@ const originKey = "upcode.sync.origin";
 let lastOrigin = "";
 const listeners = new Set<() => void>();
 let current: Session | null | undefined;
+let expiryTimer: ReturnType<typeof setTimeout> | undefined;
+let snapshot: { session: Session | null | undefined; isSignedIn: boolean } = {
+  session: undefined,
+  isSignedIn: false,
+};
 function publish(value: Session | null) {
   if (value) lastOrigin = value.origin;
   current = value;
+  clearTimeout(expiryTimer);
+  const remaining = value ? value.expires - Date.now() : 0;
+  snapshot = { session: value, isSignedIn: remaining > 0 };
+  // A 30-day session outlasts the signed 32-bit timer interval.
+  if (remaining > 0)
+    expiryTimer = setTimeout(() => publish(value), Math.min(remaining, 2_147_483_647));
   for (const listener of listeners) listener();
 }
 const decodeSaved = Schema.decodeUnknownSync(Schema.fromJsonString(Session));
@@ -32,6 +45,13 @@ const restore = Promise.all([
     publish(raw ? decodeSaved(raw) : null);
   })
   .catch(() => publish(null));
+export async function restoredSession() {
+  await restore;
+  return current;
+}
+export function currentSession() {
+  return current;
+}
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => {
@@ -39,11 +59,11 @@ const subscribe = (listener: () => void) => {
   };
 };
 export function useSyncAuth(_options?: { treatPendingAsSignedOut: boolean }) {
-  const session = useSyncExternalStore(subscribe, () => current);
+  const { session, isSignedIn } = useSyncExternalStore(subscribe, () => snapshot);
   return {
     lastOrigin,
     isLoaded: session !== undefined,
-    isSignedIn: !!session && session.expires > Date.now(),
+    isSignedIn,
     session,
   };
 }

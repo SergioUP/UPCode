@@ -1,4 +1,6 @@
-# UPCode Sync · versión de laboratorio
+# UPCode Sync · réplica experimental entre escritorios
+
+Para consultar y crear hilos desde Android, sigue la [guía del cliente móvil](../../mobile/README.md). Puedes usarlo sin activar la réplica. Ambos servicios pueden [compartir el dominio de acceso](../operations/upcode-sync.md) y mantienen bases de datos independientes.
 
 La sincronización se activa en el escritorio para su entorno local. El lector de conversaciones está en Ajustes → Conexiones → UPCode Sync. La edición y la ejecución de agentes siguen en el chat local. El alta, la administración y la recuperación nativa se hacen desde una terminal privada. Esta versión no está lista para datos de trabajo.
 

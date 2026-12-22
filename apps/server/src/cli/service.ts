@@ -248,9 +248,9 @@ export const offerServiceDuringOnboarding = Effect.gen(function* () {
         ? "The installed UPCode service needs an update or repair. Update it now?"
         : platform === "darwin"
           ? "Run UPCode in the background whenever you log in to this Mac? " +
-            "It stays reachable through UPCode Connect while you are logged in."
+            "The service runs while you are logged in."
           : "Run UPCode in the background whenever this machine boots? " +
-            "It stays reachable through UPCode Connect even after you log out.",
+            "The service keeps running after you log out.",
       initial: true,
     }),
   );

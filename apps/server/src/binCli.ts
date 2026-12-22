@@ -11,9 +11,7 @@ import { acpMcpBridgeCommand, acpMcpCallCommand } from "./cli/acpMcpBridge.ts";
 import { authCommand } from "./cli/auth.ts";
 import { appCommand } from "./cli/app.ts";
 import { browserCommand } from "./cli/browser.ts";
-import { connectCommand } from "./cli/connect.ts";
 import { pairCommand } from "./cli/pair.ts";
-import { hasCloudPublicConfig } from "./cloud/publicConfig.ts";
 import { sharedServerCommandFlags } from "./cli/config.ts";
 import { projectCommand } from "./cli/project.ts";
 import { runDefaultServerCommand, serveCommand, startCommand } from "./cli/server.ts";
@@ -31,7 +29,7 @@ import { triageCommand } from "./cli/triage.ts";
 const layerCliRuntime = Layer.mergeAll(NodeServices.layer, NetService.layer);
 
 const connectPublicConfigMissingMessage =
-  "UPCode Connect commands are unavailable: this build is missing UPCode Connect public configuration.";
+  "UPCode Connect is disabled. Open Settings → UPCode Sync on this computer or use upcode pair for a direct connection.";
 
 class ConnectPublicConfigMissingError extends CliError.UserError {
   override get message() {
@@ -42,7 +40,7 @@ class ConnectPublicConfigMissingError extends CliError.UserError {
 const connectUnavailableCommand = Command.make("connect", {
   command: Argument.String("command").pipe(Argument.variadic),
 }).pipe(
-  Command.withDescription("UPCode Connect is unavailable in builds without public configuration."),
+  Command.withDescription("UPCode Connect is disabled. Use UPCode Sync or upcode pair."),
   Command.unlisted,
   Command.withHandler(() =>
     Effect.fail(
@@ -54,7 +52,7 @@ const connectUnavailableCommand = Command.make("connect", {
   ),
 );
 
-export const makeCli = ({ cloudEnabled = hasCloudPublicConfig } = {}) =>
+export const makeCli = () =>
   Command.make("upcode", { ...sharedServerCommandFlags }).pipe(
     Command.withDescription("Run the UPCode server."),
     Command.withHandler(runDefaultServerCommand),
@@ -85,7 +83,7 @@ export const makeCli = ({ cloudEnabled = hasCloudPublicConfig } = {}) =>
       themeCommand,
       traceCommand,
       triageCommand,
-      cloudEnabled ? connectCommand : connectUnavailableCommand,
+      connectUnavailableCommand,
     ]),
   );
 

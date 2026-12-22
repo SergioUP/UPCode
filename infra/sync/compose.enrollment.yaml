@@ -1,0 +1,12 @@
+# Optional second listener. Only the tunnel connector needs network access to this port.
+services:
+  sync:
+    environment:
+      SYNC_ENROLLMENT_FILE: /run/secrets/device-profiles
+    volumes:
+      - type: bind
+        source: ${SYNC_ENROLLMENT_PROFILES:?Set the absolute path to the Access profiles}
+        target: /run/secrets/device-profiles
+        read_only: true
+        bind:
+          create_host_path: false

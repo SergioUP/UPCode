@@ -1,7 +1,18 @@
 import { describe, expect, it } from "@effect/vitest";
-import { allowedRequest } from "./syncTunnel.ts";
+import * as NetAddress from "effect/net/NetAddress";
+import { allowedRequest, syncLocalOrigin } from "./syncTunnel.ts";
 
 describe("UPCode Sync host forwarding", () => {
+  it.each([
+    ["127.0.0.2:4000", "http://127.0.0.2:4000"],
+    ["192.168.1.23:4000", "http://192.168.1.23:4000"],
+    ["[fd00::a]:4000", "http://[fd00::a]:4000"],
+    ["0.0.0.0:4000", "http://127.0.0.1:4000"],
+    ["[::]:4000", "http://[::1]:4000"],
+  ])("connects back to the server bound at %s", (listen, expected) => {
+    expect(syncLocalOrigin(NetAddress.inetAddressFromStringUnsafe(listen))).toBe(expected);
+  });
+
   it.each([
     ["GET", "/.well-known/upcode/environment"],
     ["POST", "/oauth/token"],

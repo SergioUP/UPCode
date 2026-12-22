@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   CloudPublicConfigMissingError,
   hasCloudPublicConfig,
+  resolveCloudPublicConfig,
+  resolveRelayTracingConfig,
   resolveRelayClerkTokenOptions,
 } from "./publicConfig.ts";
 
@@ -24,6 +26,13 @@ describe("hasCloudPublicConfig", () => {
     expect(hasCloudPublicConfig()).toBe(false);
 
     vi.stubEnv("VITE_UPCODE_RELAY_URL", "https://relay.example.test");
+    vi.stubEnv("VITE_RELAY_OTLP_TRACES_URL", "https://traces.example.test");
+    expect(resolveCloudPublicConfig()).toMatchObject({
+      clerkPublishableKey: null,
+      clerkJwtTemplate: null,
+      relayUrl: null,
+    });
+    expect(resolveRelayTracingConfig()).toBeNull();
     expect(hasCloudPublicConfig()).toBe(false);
   });
 

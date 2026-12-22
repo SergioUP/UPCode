@@ -673,10 +673,34 @@ class EnvironmentPullRequestsHttpApi extends HttpApiGroup.make("pullRequests").a
   }).middleware(EnvironmentAuthenticatedAuth),
 ) {}
 
+export const MobileSyncAccess = Schema.Struct({
+  clientId: TrimmedNonEmptyString,
+  clientSecret: TrimmedNonEmptyString,
+});
+
+export const DEFAULT_MOBILE_SYNC_ORIGIN = "https://upcode-sync.serguialescloud.dev";
+export const DEFAULT_MOBILE_LINK_ORIGIN = "https://upcode-link.serguialescloud.dev";
+
+export const MobileSyncAction = Schema.Union([
+  Schema.Struct({ action: Schema.Literal("enroll"), label: Schema.String }),
+  Schema.Struct({ action: Schema.Literal("claim"), code: Schema.String }),
+  Schema.Struct({ action: Schema.Literal("cancel"), code: Schema.String }),
+  Schema.Struct({
+    action: Schema.Literal("login"),
+    origin: Schema.String,
+    email: Schema.String,
+    password: Schema.String,
+    access: Schema.optional(MobileSyncAccess),
+  }),
+  Schema.Struct({ action: Schema.Literal("logout") }),
+]);
+
 export const MobileSyncStatus = Schema.Struct({
   origin: Schema.String,
   email: Schema.String,
-  state: Schema.Literals(["disabled", "connecting", "online", "expired"]),
+  state: Schema.Literals(["disabled", "connecting", "online", "expired", "pairing"]),
+  code: Schema.optionalKey(Schema.String),
+  label: Schema.optionalKey(Schema.String),
   expires: Schema.Number,
 });
 
@@ -691,15 +715,7 @@ class EnvironmentConnectHttpApi extends HttpApiGroup.make("connect")
   .add(
     HttpApiEndpoint.post("syncConfigure", "/api/sync", {
       headers: OptionalBearerHeaders,
-      payload: Schema.Union([
-        Schema.Struct({
-          action: Schema.Literal("login"),
-          origin: Schema.String,
-          email: Schema.String,
-          password: Schema.String,
-        }),
-        Schema.Struct({ action: Schema.Literal("logout") }),
-      ]),
+      payload: MobileSyncAction,
       success: MobileSyncStatus,
       error: EnvironmentHttpCloudErrors,
     }).middleware(EnvironmentAuthenticatedAuth),

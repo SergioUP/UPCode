@@ -2,6 +2,7 @@ import * as NodeHttp from "node:http";
 import * as NodeCrypto from "node:crypto";
 import * as NodeSqlite from "node:sqlite";
 import { WebSocketServer, WebSocket } from "ws";
+import { createEnrollment, readProfiles } from "./enrollment.mjs";
 import { account } from "./account.mjs";
 
 const hash = (value) => NodeCrypto.createHash("sha256").update(value).digest("hex");
@@ -23,7 +24,14 @@ async function read(req, limit) {
   return Buffer.concat(chunks);
 }
 
-export function createSync({ email, passwordHash, file, lifetimeDays = 30 }) {
+export function createSync({
+  email,
+  passwordHash,
+  file,
+  lifetimeDays = 30,
+  enrollmentProfiles,
+  enrollmentClock,
+}) {
   const check = account(email, passwordHash);
   if (!(lifetimeDays > 0 && lifetimeDays <= 365)) throw Error("Invalid session lifetime");
   const db = new NodeSqlite.DatabaseSync(file);
@@ -70,6 +78,19 @@ export function createSync({ email, passwordHash, file, lifetimeDays = 30 }) {
     for (const host of hosts.values()) if (host.session === id) host.terminate();
     for (const [key, c] of clients) if (c.session === id) closeClient(key);
   }
+  const enrollment = enrollmentProfiles
+    ? createEnrollment({
+        db,
+        owner,
+        email,
+        profiles: enrollmentProfiles,
+        hosts,
+        lifetimeDays,
+        revoke,
+        session,
+        now: enrollmentClock,
+      })
+    : undefined;
   function request(host, frame) {
     if (pending.size >= 128) throw Error("Busy");
     const id = NodeCrypto.randomUUID();
@@ -103,7 +124,10 @@ export function createSync({ email, passwordHash, file, lifetimeDays = 30 }) {
           clearTimeout(timeout);
           ws.session = s.id;
           ws.env = s.env;
-          ws.label = String(msg.label).slice(0, 100);
+          ws.label =
+            (enrollment &&
+              db.prepare("SELECT label FROM enrolled_hosts WHERE session=?").get(s.id)?.label) ||
+            String(msg.label).slice(0, 100);
           hosts.get(s.env)?.close(4002);
           hosts.set(s.env, ws);
           send(ws, { type: "ready" });
@@ -159,6 +183,13 @@ export function createSync({ email, passwordHash, file, lifetimeDays = 30 }) {
           return json(200);
         }
         if (s.role !== "client") return json(403);
+        if (
+          enrollment &&
+          req.method === "POST" &&
+          (path === "/v1/links" || path.startsWith("/v1/links/"))
+        ) {
+          return enrollment.manage(path, JSON.parse(await read(req, 1024)), s, json);
+        }
         if (path === "/v1/environments" && req.method === "GET")
           return json(200, {
             environments: Array.from(hosts, ([environmentId, h]) => ({
@@ -299,17 +330,23 @@ export function createSync({ email, passwordHash, file, lifetimeDays = 30 }) {
   }, 25000);
   server.on("close", () => {
     clearInterval(heartbeat);
+    enrollment?.server.close();
     db.close();
   });
-  return server;
+  return Object.assign(server, { enrollment: enrollment?.server });
 }
 
 if (import.meta.main) {
   const env = process.env;
-  createSync({
+  const api = createSync({
+    enrollmentProfiles: env.SYNC_ENROLLMENT_FILE
+      ? readProfiles(env.SYNC_ENROLLMENT_FILE)
+      : undefined,
     email: env.SYNC_EMAIL,
     passwordHash: env.SYNC_PASSWORD_HASH,
     file: env.SYNC_DB ?? "/data/sync.sqlite",
     lifetimeDays: Number(env.SYNC_SESSION_DAYS ?? 30),
-  }).listen(Number(env.PORT ?? 8080), env.SYNC_BIND ?? "127.0.0.1");
+  });
+  api.enrollment?.listen(8081, env.SYNC_BIND ?? "127.0.0.1");
+  api.listen(Number(env.PORT ?? 8080), env.SYNC_BIND ?? "127.0.0.1");
 }

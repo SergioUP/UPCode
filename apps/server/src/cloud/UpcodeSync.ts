@@ -1,4 +1,11 @@
-import { AuthStandardClientScopes, MobileSyncStatus } from "@upcode/contracts";
+import {
+  AuthStandardClientScopes,
+  DEFAULT_MOBILE_SYNC_ORIGIN,
+  DEFAULT_MOBILE_LINK_ORIGIN,
+  MobileSyncAccess,
+  type MobileSyncAction,
+  MobileSyncStatus,
+} from "@upcode/contracts";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -17,16 +24,43 @@ import {
 import { EnvironmentAuth } from "../auth/EnvironmentAuth.ts";
 import { ServerSecretStore } from "../auth/ServerSecretStore.ts";
 import { ServerEnvironment } from "../environment/ServerEnvironment.ts";
-import { startTunnel } from "./syncTunnel.ts";
+import { startTunnel, syncLocalOrigin } from "./syncTunnel.ts";
 
 const key = "upcode-sync-session";
 const Session = Schema.Struct({ token: Schema.String, expires: Schema.Number });
-const Saved = Schema.Struct({ ...Session.fields, origin: Schema.String, email: Schema.String });
+const Saved = Schema.Struct({
+  ...Session.fields,
+  origin: Schema.String,
+  email: Schema.String,
+  access: Schema.optional(MobileSyncAccess),
+});
+const Challenge = Schema.Struct({
+  code: Schema.String,
+  secret: Schema.String,
+  expires: Schema.Number,
+});
+const Claim = Schema.Union([
+  Schema.Struct({ state: Schema.Literal("pending") }),
+  Schema.Struct({
+    ...Session.fields,
+    state: Schema.Literal("approved"),
+    environmentId: Schema.String,
+    email: Schema.String,
+    access: MobileSyncAccess,
+  }),
+]);
 const decodeSession = Schema.decodeEffect(Schema.fromJsonString(Saved));
 const encodeSession = Schema.encodeEffect(Schema.fromJsonString(Saved));
-type Action =
-  | { action: "login"; origin: string; email: string; password: string }
-  | { action: "logout" };
+type Action = typeof MobileSyncAction.Type;
+
+function accessHeaders(
+  origin: string,
+  access?: typeof MobileSyncAccess.Type,
+): Record<string, string> {
+  if (!access) return {};
+  if (!origin.startsWith("https://")) throw Error("Cloudflare Access requires HTTPS");
+  return { "CF-Access-Client-Id": access.clientId, "CF-Access-Client-Secret": access.clientSecret };
+}
 type Status = typeof MobileSyncStatus.Type;
 
 export class SyncError extends Schema.TaggedError<SyncError>()("SyncError", {}) {}
@@ -65,16 +99,41 @@ export const layer = Layer.effect(
     const environment = yield* ServerEnvironment;
     const server = yield* HttpServer.HttpServer;
     const lock = yield* Semaphore.make(1);
-    const empty: Status = { state: "disabled", email: "", origin: "", expires: 0 };
+    const empty: Status = {
+      state: "disabled",
+      email: "",
+      origin: DEFAULT_MOBILE_SYNC_ORIGIN,
+      expires: 0,
+    };
+    let challenge: typeof Challenge.Type | undefined;
+    const linkRequest = (operation: "start" | "claim" | "cancel", data: object) =>
+      HttpClientRequest.post(DEFAULT_MOBILE_LINK_ORIGIN + "/enroll/" + operation).pipe(
+        HttpClientRequest.bodyJson(data),
+        Effect.flatMap(http.execute),
+        Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
+        Effect.timeout("12 seconds"),
+      );
     let current = empty;
     let session: typeof Saved.Type | undefined;
     let stop: (() => void) | undefined;
-    const status = Effect.sync(() => current);
+    const status = Effect.gen(function* () {
+      if (challenge && challenge.expires <= (yield* Clock.currentTimeMillis)) {
+        challenge = undefined;
+        current = empty;
+      }
+      return current;
+    });
     const activate = (saved: typeof Saved.Type) =>
       Effect.gen(function* () {
         const { address } = server;
-        if (typeof address === "string" || !("port" in address)) return yield* new SyncError();
+        if (!("port" in address)) return yield* new SyncError();
+        const local = yield* Effect.try(() => syncLocalOrigin(address)).pipe(
+          Effect.mapError(() => new SyncError()),
+        );
         const descriptor = yield* environment.getDescriptor;
+        const headers = yield* Effect.try(() => accessHeaders(saved.origin, saved.access)).pipe(
+          Effect.mapError(() => new SyncError()),
+        );
         stop?.();
         session = saved;
         const { origin, email, expires } = saved;
@@ -83,8 +142,9 @@ export const layer = Layer.effect(
         stop = startTunnel({
           origin,
           token: saved.token,
+          headers,
           label: descriptor.label,
-          local: "http://127.0.0.1:" + address.port,
+          local,
           state: (state) => {
             current = { ...current, state };
           },
@@ -110,9 +170,70 @@ export const layer = Layer.effect(
       yield* activate(saved);
     }).pipe(Effect.catch(() => Effect.logWarning("Could not resume UPCode Sync.")));
 
+    const remember = (saved: typeof Saved.Type) =>
+      Effect.gen(function* () {
+        const encoded = yield* encodeSession(saved);
+        yield* secrets.set(key, new TextEncoder().encode(encoded));
+        challenge = undefined;
+        yield* activate(saved);
+        return current;
+      });
     const configure = (input: Action) =>
       lock.withPermits(1)(
         Effect.gen(function* () {
+          yield* status;
+          if (input.action === "enroll") {
+            if (challenge || (current.state !== "expired" && current.state !== "disabled"))
+              return yield* new SyncError();
+            const descriptor = yield* environment.getDescriptor;
+            const label = input.label.trim() || descriptor.label;
+            const result = yield* linkRequest("start", {
+              environmentId: descriptor.environmentId,
+              label,
+            }).pipe(
+              Effect.flatMap(HttpClientResponse.filterStatusOk),
+              Effect.flatMap(HttpClientResponse.schemaBodyJson(Challenge)),
+            );
+            challenge = result;
+            current = {
+              ...empty,
+              state: "pairing",
+              code: result.code,
+              label,
+              expires: result.expires,
+            };
+            return current;
+          }
+          if (input.action === "cancel" || input.action === "claim") {
+            const pending = challenge;
+            if (!pending || pending.code !== input.code) return current;
+            if (input.action === "cancel") {
+              challenge = undefined;
+              current = empty;
+              yield* linkRequest("cancel", pending).pipe(Effect.ignore);
+              return current;
+            }
+            const result = yield* linkRequest("claim", pending);
+            if (result.status === 404 || result.status === 409) {
+              challenge = undefined;
+              current = empty;
+              return current;
+            }
+            const answer = yield* HttpClientResponse.filterStatusOk(result).pipe(
+              Effect.flatMap(HttpClientResponse.schemaBodyJson(Claim)),
+            );
+            if (answer.state === "pending") return current;
+            if (answer.environmentId !== (yield* environment.getEnvironmentId))
+              return yield* new SyncError();
+            return yield* remember({
+              origin: DEFAULT_MOBILE_SYNC_ORIGIN,
+              email: answer.email,
+              token: answer.token,
+              expires: answer.expires,
+              access: answer.access,
+            });
+          }
+          if (challenge) return yield* new SyncError();
           if (input.action === "logout") {
             const previous = session;
             yield* secrets.remove(key);
@@ -122,6 +243,7 @@ export const layer = Layer.effect(
             if (previous)
               yield* HttpClientRequest.post(previous.origin + "/v1/logout").pipe(
                 HttpClientRequest.bearerToken(previous.token),
+                HttpClientRequest.setHeaders(accessHeaders(previous.origin, previous.access)),
                 http.execute,
                 Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
                 Effect.timeout("5 seconds"),
@@ -129,11 +251,17 @@ export const layer = Layer.effect(
               );
             return current;
           }
-          if (session && current.state !== "expired") return yield* new SyncError();
+          if (session && current.state !== "expired" && current.state !== "disabled")
+            return yield* new SyncError();
           const environmentId = yield* environment.getEnvironmentId;
           const origin = yield* Effect.try(() => originFor(input.origin));
           const email = input.email.trim();
+          const access =
+            input.access ??
+            (session?.origin === origin && session.email === email ? session.access : undefined);
+          const headers = yield* Effect.try(() => accessHeaders(origin, access));
           const login = yield* HttpClientRequest.post(origin + "/v1/login").pipe(
+            HttpClientRequest.setHeaders(headers),
             HttpClientRequest.bodyJson({
               email,
               password: input.password,
@@ -146,11 +274,13 @@ export const layer = Layer.effect(
             Effect.flatMap(HttpClientResponse.schemaBodyJson(Session)),
             Effect.timeout("15 seconds"),
           );
-          const saved = { origin, email, ...login };
-          const encoded = yield* encodeSession(saved);
-          yield* secrets.set(key, new TextEncoder().encode(encoded));
-          yield* activate(saved);
-          return current;
+          const saved = {
+            origin,
+            email,
+            ...login,
+            ...(access ? { access } : {}),
+          };
+          return yield* remember(saved);
         }).pipe(Effect.mapError(() => new SyncError())),
       );
     return { status, configure };

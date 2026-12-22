@@ -3796,7 +3796,7 @@ export function ConnectionsSettings() {
                 <AlertDialogDescription>
                   {pendingDesktopServerExposureMode === "network-accessible"
                     ? "Let your other devices connect to UPCode over the network. Pair devices to give them access. UPCode will restart."
-                    : "Devices connected over your local network will disconnect. Existing tunnels, such as UPCode Connect or Tailscale HTTPS, keep working. UPCode will restart."}
+                    : "Devices connected over your local network will disconnect. UPCode Sync and Tailscale HTTPS keep working. UPCode will restart."}
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>

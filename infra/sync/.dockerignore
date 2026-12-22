@@ -5,3 +5,4 @@ service/*
 !service/package-lock.json
 !service/account.mjs
 !service/server.mjs
+!service/enrollment.mjs

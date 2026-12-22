@@ -203,7 +203,9 @@ describe("upcode pair", () => {
   it.effect("mints a pairing grant with only the selected scopes", () =>
     withDescriptorServer((origin) =>
       Effect.gen(function* () {
-        const baseDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "upcode-pair-scopes-test-"));
+        const baseDir = NodeFS.mkdtempSync(
+          NodePath.join(NodeOS.tmpdir(), "upcode-pair-scopes-test-"),
+        );
         yield* persistServerRuntimeState({
           path: NodePath.join(baseDir, "userdata", "server-runtime.json"),
           state: yield* makePersistedServerRuntimeState({
@@ -258,7 +260,7 @@ describe("upcode pair", () => {
     ).pipe(Effect.provide(NodeServices.layer)),
   );
 
-  it.effect("directs to upcode serve or upcode connect when no server is running", () =>
+  it.effect("directs to upcode serve and upcode pair when no server is running", () =>
     Effect.gen(function* () {
       const baseDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "upcode-pair-none-test-"));
 
@@ -271,7 +273,8 @@ describe("upcode pair", () => {
       );
       assert.include(rendered, "No running UPCode server found.");
       assert.include(rendered, "npx upcode serve");
-      assert.include(rendered, "npx upcode connect");
+      assert.include(rendered, "npx upcode pair");
+      assert.notInclude(rendered, "npx upcode connect");
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 

@@ -548,19 +548,49 @@ diff --git a/apps/mobile/src/components/brandAssets.ts b/apps/mobile/src/compone
 diff --git a/apps/mobile/src/components/ui/AndroidScreenHeader.android.tsx b/apps/mobile/src/components/ui/AndroidScreenHeader.android.tsx
 --- a/apps/mobile/src/components/ui/AndroidScreenHeader.android.tsx
 +++ b/apps/mobile/src/components/ui/AndroidScreenHeader.android.tsx
-@@ -1,3 +1,4 @@
+@@ -1,3 +1,6 @@
++import { useFinish } from "../../lib/studio";
++import { AppText } from "./AppText";
 +import { SyncTint } from "./SyncTint";
  import { AppActivityIndicator } from "./AppActivityIndicator";
  import { Column, Text as NativeText, RNHostView } from "@expo/ui/jetpack-compose";
  import { useGT } from "gt-react-native";
-@@ -72,6 +73,7 @@
+@@ -51,11 +54,12 @@
+   readonly hideBottomBorder?: boolean;
+ }) {
+   const gt = useGT();
++  const finish = useFinish();
+   const { colors } = useControlTheme();
+   const titleTypography = useScaledTextRole("title");
+   const subtitleTypography = useScaledTextRole("label");
+   const inFormSheet = use(RoutedFormSheetContext);
+-  const { paddingTop, paddingBottom } = useToolbarLayout(props.embedded || inFormSheet);
++  const { paddingTop, paddingBottom } = useToolbarLayout(props.embedded || inFormSheet, Boolean(props.titleContent || props.subtitle));
+   const [headerWidth, setHeaderWidth] = useState(0);
+   const { visibleActions, overflowActions } = splitAndroidHeaderActions(
+     props.actions ?? [],
+@@ -72,6 +76,7 @@
          borderBottomWidth: props.hideBottomBorder ? 0 : undefined,
        }}
      >
-+      <SyncTint height={122} />
++      <SyncTint compact={!!finish} height={122} />
        {inFormSheet ? (
          <View
            pointerEvents="none"
+@@ -99,6 +104,13 @@
+           props.titleContent ? (
+             <RNHostView matchContents={{ vertical: true }}>
+               <View collapsable={false}>{props.titleContent}</View>
++            </RNHostView>
++          ) : finish ? (
++            <RNHostView matchContents={{ vertical: true }}>
++              <View collapsable={false}>
++                <AppText textRole="title" numberOfLines={props.subtitle ? 1 : 2}>{props.title}</AppText>
++                {props.subtitle ? <AppText textRole="label" numberOfLines={1} className={props.subtitleAccent ? "text-primary-text" : "text-foreground-muted"}>{props.subtitle}</AppText> : null}
++              </View>
+             </RNHostView>
+           ) : !props.subtitle ? (
+             <NativeText
 diff --git a/apps/mobile/src/components/ui/WelcomeIntro.tsx b/apps/mobile/src/components/ui/WelcomeIntro.tsx
 --- a/apps/mobile/src/components/ui/WelcomeIntro.tsx
 +++ b/apps/mobile/src/components/ui/WelcomeIntro.tsx
@@ -600,16 +630,25 @@ diff --git a/apps/mobile/src/components/ui/WelcomeIntro.tsx b/apps/mobile/src/co
 diff --git a/apps/mobile/src/components/ui/WorkspaceAppBar.android.tsx b/apps/mobile/src/components/ui/WorkspaceAppBar.android.tsx
 --- a/apps/mobile/src/components/ui/WorkspaceAppBar.android.tsx
 +++ b/apps/mobile/src/components/ui/WorkspaceAppBar.android.tsx
-@@ -1,3 +1,4 @@
+@@ -1,3 +1,5 @@
++import { useFinish } from "../../lib/studio";
 +import { SyncTint } from "./SyncTint";
  import { useGT } from "gt-react-native";
  import { Box, Icon, RNHostView } from "@expo/ui/jetpack-compose";
  import { size } from "@expo/ui/jetpack-compose/modifiers";
-@@ -169,6 +170,7 @@
+@@ -135,6 +137,7 @@
+   const gt = useGT();
+   const { search, filter } = props;
+   const searching = search?.active === true;
++  const finish=useFinish();
+   const { colors } = useControlTheme();
+   const tint = colors["--color-header-foreground"];
+   const { height, paddingTop, paddingBottom } = useToolbarLayout();
+@@ -169,6 +172,7 @@
    ) : null;
    return (
      <View className="bg-header" style={{ paddingTop, paddingBottom }}>
-+      <SyncTint height={122} />
++      <SyncTint height={finish ? height+paddingTop+paddingBottom : 122} />
        {searching ? (
          <View
            className="flex-row items-center gap-1"
@@ -886,25 +925,42 @@ diff --git a/apps/mobile/src/features/connection/ConnectionsNewRouteScreen.tsx b
  import { CameraView, useCameraPermissions } from "expo-camera";
  import * as Haptics from "expo-haptics";
  import {
-@@ -28,7 +28,7 @@
+@@ -28,15 +28,13 @@
  import { buildPairingUrl, extractPairingUrlFromQrPayload, parsePairingUrl } from "./pairing";
  import { useRemoteConnections } from "../../state/use-remote-environment-registry";
  import { SymbolView } from "../../components/ui/AppSymbol";
 -import { hasCloudPublicConfig } from "../cloud/publicConfig";
+-import { CloudEnvironmentRows } from "./CloudEnvironmentRows";
 +
- import { CloudEnvironmentRows } from "./CloudEnvironmentRows";
  import {
    autoConnectReport,
-@@ -58,7 +58,7 @@
+   devAutoConnectAttemptAtom,
+   pairingLinksAllowed,
+ } from "./devAutoConnect";
+ import { linkedEnvironmentPrefillAtom } from "./linkedEnvironmentPrefill";
+-import { splitEnvironmentSections } from "./environmentSections";
+ import { leaveSettingsPage } from "../settings/settings-navigation";
+ import { workspaceHasColumns } from "../layout/workspace/workspace-selection-store";
+ import { openAccount } from "../layout/account-presentation";
+@@ -58,7 +56,7 @@
    const routePairingUrl = pairingLinksAllowed() ? (params.pairingUrl?.trim() ?? "") : "";
    const known = useAtomValue(linkedEnvironmentPrefillAtom);
    const linked = known !== null && known.environmentId === params.linked ? known : null;
 -  const Form = hasCloudPublicConfig() && params.mode !== "direct" ? CloudPairingForm : PairingForm;
-+  const Form = params.mode !== "direct" ? CloudPairingForm : PairingForm;
++  const Form = params.mode !== "direct" ? SyncPairingForm : PairingForm;
    // A new prefill link replaces whatever the form held.
    return (
      <Form
-@@ -232,7 +232,7 @@
+@@ -76,7 +74,7 @@
+   readonly linked: { readonly label: string; readonly host: string | null } | null;
+ };
+
+-function CloudPairingForm(props: PairingFormProps) {
++function SyncPairingForm(props: PairingFormProps) {
+   const { isLoaded, isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
+   return (
+     <PairingForm
+@@ -232,7 +230,7 @@
        <Button
          fullWidth
          tone="primary"
@@ -913,6 +969,47 @@ diff --git a/apps/mobile/src/features/connection/ConnectionsNewRouteScreen.tsx b
          disabled={account === "loading"}
          onPress={openAccount}
        />
+@@ -326,7 +324,9 @@
+             </Text>
+           </View>
+
+-          {account === "signed-in" ? <T3ConnectSection /> : null}
++          {account === "signed-in" ? (
++            <Button fullWidth tone="primary" label="UPCode Sync" onPress={openAccount} />
++          ) : null}
+           {!signInFirst ? signIn : null}
+         </View>
+       </ScrollView>
+@@ -441,29 +441,6 @@
+   );
+ }
+
+-function T3ConnectSection() {
+-  const { connectedEnvironments, onSetEnvironmentEnabled, onRemoveEnvironmentPress } =
+-    useRemoteConnections();
+-  const { connectedCloudEnvironments } = splitEnvironmentSections({
+-    connectedEnvironments,
+-    cloudEnvironments: null,
+-  });
+-
+-  return (
+-    <View collapsable={false} className="gap-2">
+-      <Text className="px-4 text-sm font-t3-medium text-foreground-muted">
+-        <T>Or use the managed relay</T>
+-      </Text>
+-      <CloudEnvironmentRows
+-        connectedCloudEnvironments={connectedCloudEnvironments}
+-        onSetEnvironmentEnabled={onSetEnvironmentEnabled}
+-        onRemoveEnvironment={onRemoveEnvironmentPress}
+-        showHeader={false}
+-      />
+-    </View>
+-  );
+-}
+-
+ function PairingInputRow({
+   label,
+   ...inputProps
 diff --git a/apps/mobile/src/features/connection/PullRequestRoutingSettings.tsx b/apps/mobile/src/features/connection/PullRequestRoutingSettings.tsx
 --- a/apps/mobile/src/features/connection/PullRequestRoutingSettings.tsx
 +++ b/apps/mobile/src/features/connection/PullRequestRoutingSettings.tsx
@@ -928,14 +1025,16 @@ diff --git a/apps/mobile/src/features/connection/PullRequestRoutingSettings.tsx 
 diff --git a/apps/mobile/src/features/connection/WelcomeRouteScreen.tsx b/apps/mobile/src/features/connection/WelcomeRouteScreen.tsx
 --- a/apps/mobile/src/features/connection/WelcomeRouteScreen.tsx
 +++ b/apps/mobile/src/features/connection/WelcomeRouteScreen.tsx
-@@ -1,4 +1,5 @@
+@@ -1,4 +1,7 @@
 -import { useAuth } from "@clerk/expo";
++import {useFinish,headingStyle} from "../../lib/studio";
++import {StudioArt} from "../../components/ui/StudioDetails";
 +import { useSyncAuth as useAuth } from "./syncSession";
 +import { SyncAccent } from "../../components/ui/SyncTint";
  import { useAtomValue } from "@effect/atom-react";
  import { useIsFocused, useNavigation } from "@react-navigation/native";
  import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-@@ -42,7 +43,7 @@
+@@ -42,11 +45,13 @@
    const gt = useGT();
    const navigation = useNavigation<NativeStackNavigationProp<ReactNavigation.RootParamList>>();
    const insets = useSafeAreaInsets();
@@ -944,10 +1043,17 @@ diff --git a/apps/mobile/src/features/connection/WelcomeRouteScreen.tsx b/apps/m
    const pair = gt`Connect locally instead`;
    const focused = useIsFocused();
    const accountPresented = useAtomValue(accountSheetPresentedAtom);
-@@ -64,24 +65,16 @@
+-  const colors = palettes[useControlTheme().colorScheme];
++  const finish=useFinish();
++  const baseColors = palettes[useControlTheme().colorScheme];
++  const colors=finish?{...baseColors,background:finish.deep,foreground:finish.text,muted:finish.secondary,underline:finish.edge}:baseColors;
+   const { isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
+   const paired = useAtomValue(
+     environmentCatalog.catalogValueAtom,
+@@ -64,24 +69,16 @@
      [navigation],
    );
- 
+
 -  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Clerk and pairing finish outside this screen. Leave any link or subsequent setup sheet in control.
 -  useEffect(() => {
 -    if (accountPresented) return;
@@ -976,17 +1082,29 @@ diff --git a/apps/mobile/src/features/connection/WelcomeRouteScreen.tsx b/apps/m
 +      navigation.goBack();
      }
    }, [accountPresented, focused, isSignedIn, navigation, paired]);
- 
-@@ -117,7 +110,7 @@
+
+@@ -98,6 +95,7 @@
+
+   return (
+     <View className="flex-1" style={{ backgroundColor: colors.background }}>
++      {finish ? <StudioArt finish={finish} height={224}/> : null}
+       {focused ? <StatusBar barStyle={colors.statusBar} /> : null}
+       <ScreenScrollView
+         contentInsetAdjustmentBehavior="never"
+@@ -115,9 +113,9 @@
+           <Text
+             accessibilityRole="header"
              className="text-center font-t3-bold"
-             style={{ fontSize: 32, lineHeight: 39, letterSpacing: -1.25, color: colors.foreground }}
-           >
+-            style={{ fontSize: 32, lineHeight: 39, letterSpacing: -1.25, color: colors.foreground }}
+-          >
 -            {gt`Welcome to ${{ product: "T3 Code" }}`}
++            style={{ fontSize: 32, lineHeight: 39, letterSpacing: -1.25, color: colors.foreground,...(finish ? headingStyle(finish) : {}) }}
++          >
 +            {gt`Welcome to ${{ product: "UPCode" }}`}
            </Text>
            <Text
              className="mt-3 max-w-[246px] text-center"
-@@ -130,20 +123,16 @@
+@@ -130,20 +128,16 @@
              accessibilityLabel={signIn}
              onPress={openAccount}
              className="mt-9 min-h-[54px] w-full flex-row items-center justify-center gap-2.5 rounded-[18px] px-4 py-3 active:opacity-75"
@@ -998,7 +1116,7 @@ diff --git a/apps/mobile/src/features/connection/WelcomeRouteScreen.tsx b/apps/m
              <Text
                className="shrink text-center font-t3-bold"
 -              style={{ fontSize: 17, color: colors.background }}
-+              style={{ fontSize: 17, color: "#ffffff" }}
++              style={{ fontSize: 17, color: finish?.ink ?? "#ffffff" }}
              >
                {signIn}
              </Text>
@@ -1008,7 +1126,7 @@ diff --git a/apps/mobile/src/features/connection/WelcomeRouteScreen.tsx b/apps/m
 -              weight="semibold"
 -              tintColor={colors.background}
 -            />
-+            <SymbolView name="arrow.right" size={17} weight="semibold" tintColor="#ffffff" />
++            <SymbolView name="arrow.right" size={17} weight="semibold" tintColor={finish?.ink ?? "#ffffff"} />
            </Pressable>
            <Pressable
              accessibilityRole="button"
@@ -1088,7 +1206,12 @@ diff --git a/apps/mobile/src/features/diagnostics/crash-log-model.ts b/apps/mobi
 diff --git a/apps/mobile/src/features/home/HomeRouteScreen.tsx b/apps/mobile/src/features/home/HomeRouteScreen.tsx
 --- a/apps/mobile/src/features/home/HomeRouteScreen.tsx
 +++ b/apps/mobile/src/features/home/HomeRouteScreen.tsx
-@@ -207,7 +207,7 @@
+@@ -1,3 +1,4 @@
++import { ComputerPicker } from "../connection/ComputerPicker";
+ import { useAtomValue } from "@effect/atom-react";
+ import { uuidv4 } from "../../lib/uuid";
+ import { use } from "react";
+@@ -207,7 +208,7 @@
    return (
      <>
        <WorkspaceListHeader
@@ -1097,6 +1220,27 @@ diff --git a/apps/mobile/src/features/home/HomeRouteScreen.tsx b/apps/mobile/src
          onOpenEnvironments={() => openSettings(navigation, "SettingsEnvironments")}
          search={{
            value: searchQuery,
+@@ -235,7 +236,10 @@
+         }}
+       />
+
+-      <HomeScreen
++      {Platform.OS === "android" && environments.length>1 ? (
++        <ComputerPicker computers={environments} selected={selectedEnvironmentId} onSelect={setSelectedEnvironmentId}/>
++      ):null}
++      {Platform.OS !== "android" || environments.length<2 || selectedEnvironmentId!==null ? <HomeScreen
+         bulkActions={threadListActions}
+         catalogState={catalogState}
+         environments={environments}
+@@ -286,7 +290,7 @@
+         selection={effectiveSelection}
+         threads={threads}
+         visible={visible}
+-      />
++      /> : null}
+     </>
+   );
+ }
 diff --git a/apps/mobile/src/features/issues/IssuesScreen.tsx b/apps/mobile/src/features/issues/IssuesScreen.tsx
 --- a/apps/mobile/src/features/issues/IssuesScreen.tsx
 +++ b/apps/mobile/src/features/issues/IssuesScreen.tsx
@@ -1808,7 +1952,20 @@ diff --git a/apps/mobile/src/features/threads/PendingApprovalCard.tsx b/apps/mob
 diff --git a/apps/mobile/src/features/threads/ThreadComposer.tsx b/apps/mobile/src/features/threads/ThreadComposer.tsx
 --- a/apps/mobile/src/features/threads/ThreadComposer.tsx
 +++ b/apps/mobile/src/features/threads/ThreadComposer.tsx
-@@ -852,7 +852,7 @@
+@@ -1,3 +1,4 @@
++import { useFinish } from "../../lib/studio";
+ import { Button } from "../../components/ui/Button";
+ import * as Dialog from "../../components/ui/Dialog";
+ import type { ComposerTextPaste } from "../../native/T3ComposerEditor.types";
+@@ -304,6 +305,7 @@
+   const messages = useMessages();
+   const project = useProject(scopeProjectRef(props.environmentId, props.selectedThread.projectId));
+   const projects = useProjects();
++  const finish=useFinish();
+   const { themeVariables: materialTheme } = useAppearancePreferences();
+   const composerPanel = materialTheme["--color-composer-panel"];
+   const navigation = useNavigation();
+@@ -852,7 +854,7 @@
      armAgentAwarenessLiveActivityForLocalWork({
        environmentId: props.environmentId,
        threadTitle: props.selectedThread.title,
@@ -1816,7 +1973,16 @@ diff --git a/apps/mobile/src/features/threads/ThreadComposer.tsx b/apps/mobile/s
 +      projectTitle: props.environmentLabel ?? "UPCode",
      });
    };
- 
+
+@@ -1090,7 +1092,7 @@
+         <ComposerSurface
+           animateLayout={false}
+           style={{
+-            borderRadius: usesLargeControls ? 31 : 27,
++            borderRadius: finish?.panel ?? (usesLargeControls ? 31 : 27),
+             borderCurve: "circular",
+             overflow: "hidden",
+             paddingVertical: surfacePaddingVertical,
 diff --git a/apps/mobile/src/features/threads/ThreadFeed.tsx b/apps/mobile/src/features/threads/ThreadFeed.tsx
 --- a/apps/mobile/src/features/threads/ThreadFeed.tsx
 +++ b/apps/mobile/src/features/threads/ThreadFeed.tsx
@@ -1883,7 +2049,24 @@ diff --git a/apps/mobile/src/features/threads/ThreadQueueControl.tsx b/apps/mobi
 diff --git a/apps/mobile/src/features/threads/ThreadRouteScreen.tsx b/apps/mobile/src/features/threads/ThreadRouteScreen.tsx
 --- a/apps/mobile/src/features/threads/ThreadRouteScreen.tsx
 +++ b/apps/mobile/src/features/threads/ThreadRouteScreen.tsx
-@@ -1155,7 +1155,7 @@
+@@ -1,3 +1,4 @@
++import {useSyncAuth} from "../connection/syncSession";
+ import * as Dialog from "../../components/ui/Dialog";
+ import { projectPanelPath } from "@t3tools/client-runtime/project-entry-path";
+ import { type EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
+@@ -710,8 +711,10 @@
+     ? (scratchProjectDefaultLabel(project, m) ??
+       resolveProjectDisplayTitle(project, projects, projectGroupingSettings))
+     : null;
++  const {session:syncAccount}=useSyncAuth();
++  const machine=syncAccount?.labels?.[String(props.gitControls.environmentId)]??environmentLabel;
+   const subtitle =
+-    statusLabel ?? [projectTitle, environmentLabel, originLabel].filter(Boolean).join(" · ");
++    statusLabel ?? [projectTitle, machine, originLabel].filter(Boolean).join(" · ");
+   return (
+     <ThreadHeader
+       {...headerProps}
+@@ -1155,7 +1158,7 @@
      armAgentAwarenessLiveActivityForLocalWork({
        environmentId: selectedThread.environmentId,
        threadTitle: selectedThread.title,
@@ -1891,8 +2074,8 @@ diff --git a/apps/mobile/src/features/threads/ThreadRouteScreen.tsx b/apps/mobil
 +      projectTitle: selectedEnvironmentConnection?.environmentLabel ?? "UPCode",
      });
    };
- 
-@@ -1437,7 +1437,7 @@
+
+@@ -1437,7 +1440,7 @@
      armAgentAwarenessLiveActivityForLocalWork({
        environmentId: selectedThread.environmentId,
        threadTitle: selectedThread.title,
@@ -2196,6 +2379,759 @@ diff --git a/apps/mobile/src/persistence/mobile-preferences.ts b/apps/mobile/src
    readonly connectDevicesSeenThrough?: Readonly<Record<string, number>>;
    readonly hostPressureDismissals?: HostPressureDismissals;
    /** Hardware-keyboard Return behavior in the composer. */
+diff --git a/apps/mobile/src/lib/runtime.ts b/apps/mobile/src/lib/runtime.ts
+--- a/apps/mobile/src/lib/runtime.ts
++++ b/apps/mobile/src/lib/runtime.ts
+@@ -1,3 +1,4 @@
++import { syncFetch, syncSockets } from "../features/connection/syncTransport";
+ import * as Effect from "effect/Effect";
+ import * as Layer from "effect/Layer";
+ import * as ManagedRuntime from "effect/ManagedRuntime";
+@@ -19,7 +20,7 @@
+   return resolveCloudPublicConfig().relay.url ?? "http://relay.invalid";
+ }
+
+-const layerHttpClient = layerRemoteHttpClient(fetch);
++const layerHttpClient = layerRemoteHttpClient(syncFetch);
+
+ type RuntimeLayerSource =
+   | ReturnType<typeof ManagedRelayLayer.layer>
+@@ -31,7 +32,7 @@
+
+ const layerRuntime = Layer.merge(
+   ManagedRelayLayer.layer(configuredRelayUrl()),
+-  NativeWebSocket.layer,
++  syncSockets.pipe(Layer.provide(NativeWebSocket.layer)),
+ ).pipe(
+   Layer.provideMerge(Dpop.layer),
+   Layer.provideMerge(layerHttpClient),
+diff --git a/apps/mobile/src/lib/attachmentDocument.ts b/apps/mobile/src/lib/attachmentDocument.ts
+--- a/apps/mobile/src/lib/attachmentDocument.ts
++++ b/apps/mobile/src/lib/attachmentDocument.ts
+@@ -1,3 +1,4 @@
++import { syncFetch } from "../features/connection/syncTransport";
+ import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
+ import {
+   errorDisplayMessage,
+@@ -60,7 +61,7 @@
+     if (!refreshed) throw translatableError(msg("Reconnect to this environment and try again."));
+     target = refreshed;
+   }
+-  const response = await fetch(target, {
++  const response = await syncFetch(target, {
+     signal,
+     headers: {
+       ...(key.sizeBytes > 0 ? { Range: `bytes=0-${FILE_TEXT_PREVIEW_MAX_BYTES}` } : {}),
+diff --git a/apps/mobile/src/lib/attachmentUpload.ts b/apps/mobile/src/lib/attachmentUpload.ts
+--- a/apps/mobile/src/lib/attachmentUpload.ts
++++ b/apps/mobile/src/lib/attachmentUpload.ts
+@@ -1,3 +1,4 @@
++import { syncAssetHeaders } from "../features/connection/syncTransport";
+ import { ConnectionTransientError } from "@t3tools/client-runtime/connection";
+ import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
+ import {
+@@ -254,7 +255,7 @@
+       result = await file.upload(url, {
+         httpMethod: "POST",
+         uploadType: UploadType.BINARY_CONTENT,
+-        headers: { "Content-Type": composerAttachmentWireMimeType(attachment) },
++        headers: { ...syncAssetHeaders(url), "Content-Type": composerAttachmentWireMimeType(attachment) },
+         signal,
+         // Native events carry Int64 counts, which expo-modules-jsi delivers as BigInt despite the `number` type.
+         onProgress: ({ bytesSent, totalBytes }) => {
+diff --git a/apps/mobile/src/lib/attachmentDownload.ts b/apps/mobile/src/lib/attachmentDownload.ts
+--- a/apps/mobile/src/lib/attachmentDownload.ts
++++ b/apps/mobile/src/lib/attachmentDownload.ts
+@@ -1,3 +1,4 @@
++import { syncAssetHeaders } from "../features/connection/syncTransport";
+ import type { ChatFileAttachment } from "@t3tools/contracts";
+ import type { Directory } from "expo-file-system";
+ import type { SharingOptions } from "expo-sharing";
+@@ -205,7 +206,7 @@
+     if (/^(file|content):/.test(input.uri)) {
+       await new File(input.uri).copy(cached.file);
+     } else {
+-      await File.downloadFileAsync(input.uri, cached.file, { signal: input.signal });
++      await File.downloadFileAsync(input.uri, cached.file, { signal: input.signal, headers: syncAssetHeaders(input.uri) });
+     }
+     if (input.signal.aborted) return;
+     const endHandoff = beginForegroundHandoff();
+@@ -258,7 +259,7 @@
+         await cached.file.write(Uint8Array.from(bytes));
+       }
+     } else {
+-      await File.downloadFileAsync(input.url, cached.file, { signal: input.signal });
++      await File.downloadFileAsync(input.url, cached.file, { signal: input.signal, headers: syncAssetHeaders(input.url) });
+     }
+     if (input.signal.aborted) {
+       cached.preview.dispose();
+diff --git a/apps/mobile/src/native/useMarkdownImageSource.ts b/apps/mobile/src/native/useMarkdownImageSource.ts
+--- a/apps/mobile/src/native/useMarkdownImageSource.ts
++++ b/apps/mobile/src/native/useMarkdownImageSource.ts
+@@ -1,3 +1,4 @@
++import { syncAssetHeaders } from "../features/connection/syncTransport";
+ import { resolveFilesystemReadAccess } from "@t3tools/client-runtime/state/filesystem";
+ import { useEnvironmentConnection } from "../state/presentation";
+ import { useEnvironmentQuery } from "../state/query";
+@@ -62,7 +63,7 @@
+       if (result._tag !== "Success") throw new Error("Could not authorize Markdown image");
+       const uri = resolveAssetUrl(httpBaseUrl, result.value.relativeUrl);
+       if (uri === null) throw new Error("Markdown image URL is invalid");
+-      return { uri };
++      return { uri, headers: syncAssetHeaders(uri) };
+     },
+     [
+       captured,
+diff --git a/packages/shared/src/themePalettes.ts b/packages/shared/src/themePalettes.ts
+--- a/packages/shared/src/themePalettes.ts
++++ b/packages/shared/src/themePalettes.ts
+@@ -2,7 +2,7 @@
+
+ export const MOBILE_DEFAULT_THEME_ID = "t3-code";
+
+-export const MOBILE_THEME_IDS = [MOBILE_DEFAULT_THEME_ID, ...BUILT_IN_THEME_IDS] as const;
++export const MOBILE_THEME_IDS = [MOBILE_DEFAULT_THEME_ID, ...BUILT_IN_THEME_IDS, "one-dark", "shinobi", "remi"] as const;
+
+ /** Reserve appearance keywords, built-ins, and legacy aliases so custom themes cannot capture stored preferences. */
+ export const RESERVED_THEME_IDS: ReadonlySet<string> = new Set([
+diff --git a/apps/mobile/src/lib/mobileThemeVariables.ts b/apps/mobile/src/lib/mobileThemeVariables.ts
+--- a/apps/mobile/src/lib/mobileThemeVariables.ts
++++ b/apps/mobile/src/lib/mobileThemeVariables.ts
+@@ -1,3 +1,4 @@
++import { finishFor, studioVariables } from "./studio";
+ import defaultThemeVariables from "../../generated-uniwind-default-theme-variables.json";
+ import {
+   DEFAULT_MOBILE_THEME_ID,
+@@ -47,6 +48,8 @@
+   appearance: MobileThemeAppearance,
+   platform: string,
+ ): MobileThemeVariables {
++  const finish = platform === "android" && appearance === "dark" ? finishFor(themeId) : null;
++  if (finish) return studioVariables(finish);
+   return withVisibleSelection(platformThemeVariables(themeId, appearance, platform));
+ }
+
+diff --git a/apps/mobile/src/lib/mobileThemeRuntime.ts b/apps/mobile/src/lib/mobileThemeRuntime.ts
+--- a/apps/mobile/src/lib/mobileThemeRuntime.ts
++++ b/apps/mobile/src/lib/mobileThemeRuntime.ts
+@@ -49,7 +49,7 @@
+   themeId: MobileThemeId,
+   appearance: MobileThemeAppearance,
+ ): MobileUniwindThemeName {
+-  return themeId === DEFAULT_MOBILE_THEME_ID || themeId === "material-you"
++  return themeId === DEFAULT_MOBILE_THEME_ID || themeId === "material-you" || themeId === "one-dark" || themeId === "shinobi" || themeId === "remi"
+     ? appearance
+     : `${themeId}-${appearance}`;
+ }
+diff --git a/apps/mobile/src/features/settings/appearance/AppearancePreferencesProvider.tsx b/apps/mobile/src/features/settings/appearance/AppearancePreferencesProvider.tsx
+--- a/apps/mobile/src/features/settings/appearance/AppearancePreferencesProvider.tsx
++++ b/apps/mobile/src/features/settings/appearance/AppearancePreferencesProvider.tsx
+@@ -1,3 +1,4 @@
++import { finishFor, StudioContext } from "../../../lib/studio";
+ import { createContext, startTransition, use, useMemo, type ReactNode } from "react";
+ import { AppState, Appearance, Platform, useColorScheme } from "react-native";
+
+@@ -229,6 +230,7 @@
+     [resolvedThemeIds.dark, resolvedThemeIds.light],
+   );
+   const themeId = themeIds[themeAppearance];
++  const finish = Platform.OS === "android" && themeAppearance === "dark" ? finishFor(themeId) : null;
+   const systemColorsActive = themeId === "material-you" && isSystemColorsAvailable;
+   const systemColorPalettes = useAtomValue(systemColorPalettesAtom);
+   const themeVariablesByAppearance = resolveThemeVariablesByAppearance(
+@@ -259,9 +261,11 @@
+     const selected = resolveMobileThemeIds(
+       storedPreferencesOf(appAtomRegistry.get(mobilePreferencesAtom)) ?? {},
+     );
+-    updateThemePreferences(
+-      createMobileThemeSelectionPatch(selected, themeAppearance, appearance, value),
+-    );
++    const patch = createMobileThemeSelectionPatch(selected, themeAppearance, appearance, value);
++    if (appearance === "dark" && finishFor(value) && Platform.OS === "android") {
++      applyThemeRuntime({ ...currentRuntimeState(), themeMode:"dark", themeAppearance:"dark" });
++      updateThemePreferences({ ...patch, themeId: value, themeMode:"dark" });
++    } else updateThemePreferences(patch);
+   };
+
+   const setThemeIdForBothAppearances = (value: MobileThemeId) => {
+@@ -389,9 +393,11 @@
+
+   return (
+     <AppearancePreferencesContext.Provider value={value}>
++      <StudioContext value={finish}>
+       <ScopedTheme theme={activeThemeName}>
+         <ScopedVariables variables={themeVariables}>{props.children}</ScopedVariables>
+       </ScopedTheme>
++      </StudioContext>
+     </AppearancePreferencesContext.Provider>
+   );
+ }
+diff --git a/apps/mobile/src/features/settings/appearance/sections/ThemeAppearanceSection.tsx b/apps/mobile/src/features/settings/appearance/sections/ThemeAppearanceSection.tsx
+--- a/apps/mobile/src/features/settings/appearance/sections/ThemeAppearanceSection.tsx
++++ b/apps/mobile/src/features/settings/appearance/sections/ThemeAppearanceSection.tsx
+@@ -1,6 +1,7 @@
++import { StudioChoices } from "../../../../components/ui/StudioDetails";
+ import { msg, useGT, useMessages, type Msg } from "gt-react-native";
+ import { memo, useId } from "react";
+-import { Pressable, View } from "react-native";
++import { Platform, Pressable, View } from "react-native";
+ import Svg, { Circle, Defs, RadialGradient, Stop } from "react-native-svg";
+ import { ScopedTheme, ScopedVariables } from "uniwind";
+
+@@ -345,6 +346,10 @@
+
+       <View className="gap-3">
+         <SectionLabel>{gt`Themes`}</SectionLabel>
++        {Platform.OS === "android" && (
++          <StudioChoices selected={themeMode === "light" ? null : themeIds.dark}
++            disabled={!isReady} onSelect={(id) => setThemeIdForAppearance("dark", id)} />
++        )}
+         <View className="flex-row flex-wrap gap-3">
+           {MOBILE_THEME_OPTIONS.filter(
+             (theme) => theme.id !== "material-you" || systemColorsAvailable,
+diff --git a/apps/mobile/src/components/ui/NativeAppBar.android.tsx b/apps/mobile/src/components/ui/NativeAppBar.android.tsx
+--- a/apps/mobile/src/components/ui/NativeAppBar.android.tsx
++++ b/apps/mobile/src/components/ui/NativeAppBar.android.tsx
+@@ -1,3 +1,4 @@
++import { useFinish } from "../../lib/studio";
+ import { RNHostView, TopAppBar } from "@expo/ui/jetpack-compose";
+ import { fillMaxWidth, height } from "@expo/ui/jetpack-compose/modifiers";
+ import type { ReactElement } from "react";
+@@ -13,6 +14,7 @@
+   /** Compose nodes laid out by the bar itself, so they never wait on a React Native measure. */
+   readonly nativeActions?: ReactElement;
+ }) {
++  const finish = useFinish();
+   const { colors } = useControlTheme();
+   const layout = useToolbarLayout();
+   return (
+@@ -24,7 +26,7 @@
+         // Every header shares the list toolbar's height, so titles line up across panes.
+         modifiers={[fillMaxWidth(), height(layout.height)]}
+         colors={{
+-          containerColor: colors["--color-header"],
++          containerColor: finish ? "transparent" : colors["--color-header"],
+           titleContentColor: colors["--color-header-foreground"],
+           navigationIconContentColor: colors["--color-header-foreground"],
+           actionIconContentColor: colors["--color-header-foreground"],
+diff --git a/apps/mobile/src/components/ui/AppText.tsx b/apps/mobile/src/components/ui/AppText.tsx
+--- a/apps/mobile/src/components/ui/AppText.tsx
++++ b/apps/mobile/src/components/ui/AppText.tsx
+@@ -1,3 +1,5 @@
++import { useFinish, headingStyle } from "../../lib/studio";
++import { useState } from "react";
+ import {
+   Platform,
+   Text as RNText,
+@@ -17,6 +19,8 @@
+ };
+
+ export function AppText({ className, textRole, ...props }: AppTextProps) {
++  const finish=useFinish();
++  const title = textRole==="title" || textRole==="largeTitle" || textRole==="headline";
+   return (
+     <RNText
+       className={cn(
+@@ -26,6 +30,7 @@
+       )}
+       selectionColorClassName={Platform.OS === "android" ? "accent-focus/32" : undefined}
+       {...props}
++      style={finish && title ? [headingStyle(finish), props.style] : props.style}
+     />
+   );
+ }
+@@ -45,6 +50,9 @@
+ };
+
+ export function AppTextInput({ className, ref, ...props }: AppTextInputProps) {
++  const finish=useFinish();
++  const [focused,setFocused]=useState(false);
++  const boxed=finish && !className?.includes("border-0");
+   return (
+     <RNTextInput
+       ref={ref}
+@@ -57,6 +65,9 @@
+       cursorColorClassName={"accent-focus"}
+       selectionHandleColorClassName={Platform.OS === "android" ? "accent-focus" : undefined}
+       {...props}
++      onFocus={(event)=>{if(boxed) setFocused(true); props.onFocus?.(event)}}
++      onBlur={(event)=>{if(boxed) setFocused(false); props.onBlur?.(event)}}
++      style={boxed ? [{borderRadius:finish.radius,borderWidth:2,borderColor:focused?finish.accent:finish.edge,minHeight:52},props.style] : props.style}
+     />
+   );
+ }
+diff --git a/apps/mobile/src/components/ui/ScreenContent.tsx b/apps/mobile/src/components/ui/ScreenContent.tsx
+--- a/apps/mobile/src/components/ui/ScreenContent.tsx
++++ b/apps/mobile/src/components/ui/ScreenContent.tsx
+@@ -1,3 +1,4 @@
++import { useFinish } from "../../lib/studio";
+ import type { ReactNode } from "react";
+ import { Platform, View, type LayoutChangeEvent } from "react-native";
+
+@@ -31,6 +32,7 @@
+   readonly avoidsKeyboard?: boolean;
+   readonly onLayout?: (event: LayoutChangeEvent) => void;
+ }) {
++  const finish=useFinish();
+   const { layout } = useAdaptiveWorkspaceLayout();
+   if (Platform.OS !== "android") {
+     return onLayout ? (
+@@ -49,6 +51,7 @@
+         collapsable={false}
+         onLayout={onLayout}
+         style={{
++          ...(finish ? { borderTopStartRadius:finish.sheet,borderTopEndRadius:finish.sheet } : {}),
+           flexShrink: 1,
+           flexGrow: fitToContents ? 0 : 1,
+           flexBasis: fitToContents ? "auto" : 0,
+diff --git a/apps/mobile/src/components/ui/ListSection.tsx b/apps/mobile/src/components/ui/ListSection.tsx
+--- a/apps/mobile/src/components/ui/ListSection.tsx
++++ b/apps/mobile/src/components/ui/ListSection.tsx
+@@ -1,3 +1,4 @@
++import { useFinish } from "../../lib/studio";
+ import { MOBILE_SHAPE } from "../../lib/designTokens";
+ import { Children, Fragment, isValidElement, useEffect, type ReactNode } from "react";
+ import { AccessibilityInfo, Platform, StyleSheet, View } from "react-native";
+@@ -19,6 +20,7 @@
+   /** Draws a hairline between rows, for forms. */
+   readonly separated?: boolean;
+ }) {
++  const finish=useFinish();
+   return (
+     <View className="gap-2">
+       {props.title ? (
+@@ -40,7 +42,7 @@
+       ) : null}
+       <View
+         className="overflow-hidden border-continuous bg-grouped-card"
+-        style={{ borderRadius: LIST_SECTION_RADIUS }}
++        style={{ borderRadius: finish?.panel ?? LIST_SECTION_RADIUS, ...(finish?.id==="remi" ? {borderTopWidth:1,borderTopColor:"#FFFFFF18"} : {}) }}
+       >
+         {props.separated
+           ? Children.toArray(props.children).map((row, index) => (
+diff --git a/apps/mobile/src/components/ui/ContentBand.android.tsx b/apps/mobile/src/components/ui/ContentBand.android.tsx
+--- a/apps/mobile/src/components/ui/ContentBand.android.tsx
++++ b/apps/mobile/src/components/ui/ContentBand.android.tsx
+@@ -1,3 +1,4 @@
++import { useFinish } from "../../lib/studio";
+ import { View } from "react-native";
+
+ import { cn } from "../../lib/cn";
+@@ -8,8 +9,9 @@
+
+ /** A rounded card floating in the content's margin. */
+ export function ContentBand(props: ContentBandProps) {
++  const finish=useFinish();
+   return (
+-    <View
++    <View style={finish ? {borderRadius:finish.panel} : undefined}
+       className={cn(
+         "m-2 rounded-[20px] px-4",
+         props.spacing === "roomy" ? "gap-3 py-4" : "py-3",
+diff --git a/apps/mobile/src/components/ui/FormSection.android.tsx b/apps/mobile/src/components/ui/FormSection.android.tsx
+--- a/apps/mobile/src/components/ui/FormSection.android.tsx
++++ b/apps/mobile/src/components/ui/FormSection.android.tsx
+@@ -1,3 +1,4 @@
++import { useFinish } from "../../lib/studio";
+ import { View } from "react-native";
+
+ import { AppText as Text, AppTextInput as TextInput } from "./AppText";
+@@ -5,8 +6,9 @@
+ export type { FormFieldProps, FormSectionProps } from "./FormSection.types";
+
+ export function FormSection(props: FormSectionProps) {
++  const finish=useFinish();
+   return (
+-    <View className="gap-3 rounded-[20px] bg-card p-4">
++    <View style={finish ? {borderRadius:finish.panel} : undefined} className="gap-3 rounded-[20px] bg-card p-4">
+       <Text className="text-base font-t3-medium text-foreground">{props.title}</Text>
+       {props.children}
+     </View>
+diff --git a/apps/mobile/src/components/ui/Button.android.tsx b/apps/mobile/src/components/ui/Button.android.tsx
+--- a/apps/mobile/src/components/ui/Button.android.tsx
++++ b/apps/mobile/src/components/ui/Button.android.tsx
+@@ -1,7 +1,8 @@
++import { useFinish } from "../../lib/studio";
+ import { SymbolView } from "./AppSymbol";
+ import { NativeThemeHost } from "./NativeThemeHost.android";
+ import {
+-  Box,
++  Box, Shape,
+   Button as ComposeButton,
+   LoadingIndicator,
+   FilledTonalButton,
+@@ -19,6 +20,7 @@
+ import { useAndroidControlSizing } from "./useAndroidControlSizing";
+
+ export function Button(props: ButtonProps) {
++  const finish=useFinish();
+   const { colors } = useControlTheme();
+   const typography = useScaledTextRole("footnote");
+   const { scale, mediumIconSize } = useAndroidControlSizing();
+@@ -71,6 +73,7 @@
+           style={props.fullWidth ? { width: "100%" } : { alignSelf: "flex-start" }}
+         >
+           <Component
++            {...(finish ? {shape: Shape.RoundedCorner({cornerRadii:{topStart:finish.radius, topEnd:finish.radius,bottomStart:finish.radius,bottomEnd:finish.radius}})} : {})}
+             enabled={!props.disabled && !props.loading}
+             onClick={props.onPress}
+             modifiers={[
+diff --git a/apps/mobile/src/features/threads/thread-list-items.tsx b/apps/mobile/src/features/threads/thread-list-items.tsx
+--- a/apps/mobile/src/features/threads/thread-list-items.tsx
++++ b/apps/mobile/src/features/threads/thread-list-items.tsx
+@@ -1,3 +1,5 @@
++import { useFinish } from "../../lib/studio";
++import {SelectionMark} from "../../components/ui/StudioDetails";
+ import type { ThreadGroupRow } from "@t3tools/client-runtime/state/thread-groups";
+ import { useAtomValue } from "@effect/atom-react";
+ import * as Dialog from "../../components/ui/Dialog";
+@@ -2550,6 +2552,7 @@
+   );
+
+   const selectionHint = multiSelected ? gt`Deselects this thread.` : gt`Selects this thread.`;
++  const finish=useFinish();
+   const rowBackgroundClassName = rowAppearance.className;
+   const cardStyle =
+     multiSelected && !selected
+@@ -2611,7 +2614,7 @@
+               }
+         }
+         {...rowPress(close)}
+-        style={cardStyle}
++        style={finish ? {...cardStyle,borderRadius:finish.panel} : cardStyle}
+       >
+         {props.outline?.color ? (
+           <ThreadGroupTint color={props.outline.color} end={props.groupEnd === true} />
+@@ -2627,6 +2630,7 @@
+           selectableCardContent
+         ) : (
+           <View>
++            {finish && (selected || multiSelected) ? <SelectionMark finish={finish}/> : null}
+             <View className={THREAD_LIST_ROW_CONTENT_CLASS_NAME}>{selectableCardContent}</View>
+             {THREAD_LIST_ROW_DIVIDERS &&
+             props.showTrailingDivider !== false &&
+@@ -2661,10 +2665,11 @@
+         }
+         className={rowBackgroundClassName}
+         {...rowPress(close)}
+-        style={slimStyle}
++        style={finish ? {...slimStyle,borderRadius:finish.radius} : slimStyle}
+       >
++        {finish && (selected || multiSelected) ? <SelectionMark finish={finish}/> : null}
+         <View
+-          style={syncDimmed ? SYNC_DIMMED_STYLE : undefined}
++          style={[syncDimmed ? SYNC_DIMMED_STYLE : undefined, finish ? {minHeight:inFolder?48:56, paddingHorizontal:16} : null]}
+           className={cn(
+             "flex-row items-center gap-2",
+             inFolder
+@@ -2685,7 +2690,8 @@
+               {!inFolder &&
+               props.project &&
+               !rowLayout.hidden.some((token) => token.id === "projectIcon") ? (
+-                <View className={selected && snoozedRow ? undefined : "opacity-40"}>
++                <View className={finish || (selected && snoozedRow) ? undefined : "opacity-40"}
++                 style={finish ? {width:32,height:32,borderRadius:finish.radius-2,alignItems:"center",justifyContent:"center",backgroundColor:finish.surface,borderTopWidth:finish.id==="remi"?1:0,borderTopColor:finish.line} : undefined}>
+                   <ProjectFavicon
+                     environmentId={thread.environmentId}
+                     faviconPath={props.project.faviconPath}
+@@ -2702,12 +2708,13 @@
+           <View className="min-w-0 flex-1">
+             <Text
+               className={cn(
+-                "text-base",
++                finish ? "text-[15px] leading-[21px] font-t3-medium" : "text-base",
+                 inFolder && !recede && "font-t3-medium",
+                 inFolder || selected ? titleColor : rowAppearance.mutedForegroundClassName,
+                 (isRegeneratingTitle || (inFolder && fadeCard)) && "opacity-55",
+               )}
+-              numberOfLines={1}
++              numberOfLines={finish ? undefined : 1}
++              style={finish ? {color:selected?finish.text:finish.secondary,fontWeight:selected?"700":"500",letterSpacing:finish.id==="remi"?-0.25:0,fontFamily:finish.id==="one-dark"?"sans-serif-medium":"DMSans-Medium"}:undefined}
+             >
+               {thread.title}
+             </Text>
+@@ -2790,7 +2797,7 @@
+           ) : (
+             <Text
+               className={cn(
+-                inFolder ? "text-xs tabular-nums" : "font-mono text-sm tabular-nums",
++                finish ? "font-mono text-2xs tabular-nums" : inFolder ? "text-xs tabular-nums" : "font-mono text-sm tabular-nums",
+                 selected
+                   ? selectedThreadRowColors.mutedForegroundClassName
+                   : rowAppearance.tertiaryForegroundClassName,
+diff --git a/apps/mobile/src/features/layout/workspace/android-workspace-navigation-colors.ts b/apps/mobile/src/features/layout/workspace/android-workspace-navigation-colors.ts
+--- a/apps/mobile/src/features/layout/workspace/android-workspace-navigation-colors.ts
++++ b/apps/mobile/src/features/layout/workspace/android-workspace-navigation-colors.ts
+@@ -1,3 +1,4 @@
++import { finishes } from "../../../lib/studio";
+ import {
+   flattenThemeColor,
+   isDarkThemeColor,
+@@ -25,6 +26,8 @@
+   floating = false,
+ ) {
+   const screen = colors["--color-screen"];
++  const finish=Object.values(finishes).find((f)=>f.canvas===screen);
++  if (finish) return {containerColor:finish.deep,indicatorColor:finish.selected,selectedColor:finish.accent,unselectedColor:finish.meta};
+   const header = flattenThemeColor(colors["--color-header"], screen);
+   const containerColor = rail
+     ? header
+diff --git a/apps/mobile/src/features/terminal/terminalTheme.ts b/apps/mobile/src/features/terminal/terminalTheme.ts
+--- a/apps/mobile/src/features/terminal/terminalTheme.ts
++++ b/apps/mobile/src/features/terminal/terminalTheme.ts
+@@ -1,3 +1,4 @@
++import { finishFor } from "../../lib/studio";
+ import {
+   getMobileThemeColors,
+   getMobileThemeVariables,
+@@ -99,6 +100,9 @@
+   scheme: TerminalAppearanceScheme,
+ ): TerminalTheme {
+   const base = getPierreTerminalTheme(scheme);
++  const f = scheme==="dark" ? finishFor(themeId) : null;
++  if (f) return {...base,background:f.deep,foreground:f.text,mutedForeground:f.meta,border:f.line,cursorForeground:f.accent,cursorBackground:f.deep,
++    palette:[f.canvas,"#FF989F","#A6D88E","#F4C685","#8DCAFF",f.id==="one-dark"?"#D5A5F5":f.accent,"#7ADCD0",f.secondary,f.meta,"#FFB0B5","#BCEDA6","#FFD99D","#AED9FF",f.accent,"#A7EDE4",f.text]};
+   const paletteId = themeId === "material-you" ? "t3-code" : themeId;
+   const palette = getMobileThemeColors(paletteId, scheme);
+   const colors = getMobileThemeVariables(paletteId, scheme);
+diff --git a/apps/mobile/src/components/ui/AppBar.android.tsx b/apps/mobile/src/components/ui/AppBar.android.tsx
+--- a/apps/mobile/src/components/ui/AppBar.android.tsx
++++ b/apps/mobile/src/components/ui/AppBar.android.tsx
+@@ -1,3 +1,4 @@
++import { useFinish } from "../../lib/studio";
+ import { useGT } from "gt-react-native";
+ import { type RefObject, use, useRef, useState } from "react";
+ import { Keyboard, type TextInputInstance, View } from "react-native";
+@@ -89,6 +90,7 @@
+   const { themeVariables } = useAppearancePreferences();
+   const inWorkspace = useHasWorkspaceAppBar();
+   const sidebarToggle = useSidebarToggle();
++  const finish=useFinish();
+   const closeInspector = use(InspectorCloseContext);
+   // A bottom sheet owns the pull at its top, so refresh needs a button there.
+   const inBottomSheet = use(BottomSheetContext);
+@@ -169,7 +171,7 @@
+       onPressAction={({ nativeEvent }) => selectMenuItem(titleMenu, nativeEvent.event)}
+     >
+       <View className="flex-row items-center gap-1.5">
+-        <AppText textRole="title" numberOfLines={1} className="shrink text-header-foreground">
++        <AppText textRole="title" numberOfLines={finish?2:1} className="shrink text-header-foreground" style={finish?{fontSize:18,lineHeight:21}:undefined}>
+           {props.title}
+         </AppText>
+         <SymbolView name="chevron.down" size={12} tintColorClassName="accent-icon-muted" />
+@@ -177,6 +179,7 @@
+       {props.subtitle ? (
+         <AppText
+           textRole="label"
++          style={finish?.id==="one-dark"?{fontFamily:"monospace",fontSize:12}:undefined}
+           numberOfLines={1}
+           className={props.subtitleAccent ? "text-primary-text" : "text-foreground-muted"}
+         >
+diff --git a/apps/mobile/src/components/ui/useToolbarLayout.ts b/apps/mobile/src/components/ui/useToolbarLayout.ts
+--- a/apps/mobile/src/components/ui/useToolbarLayout.ts
++++ b/apps/mobile/src/components/ui/useToolbarLayout.ts
+@@ -1,3 +1,4 @@
++import { useFinish } from "../../lib/studio";
+ import { useWindowDimensions } from "react-native";
+ import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+@@ -5,15 +6,16 @@
+ import { useAndroidControlSizing } from "./useAndroidControlSizing";
+
+ /** Shared Android header geometry; class-based spacing uses the app's 14dp rem. */
+-export function useToolbarLayout(embedded = false) {
++export function useToolbarLayout(embedded = false, twoLines = false) {
+   const insets = useSafeAreaInsets();
++  const finish=useFinish();
+   const title = useScaledTextRole("title");
+   const subtitle = useScaledTextRole("label");
+   const { scale } = useAndroidControlSizing();
+   const { fontScale } = useWindowDimensions();
+   return {
+     height: Math.ceil(
+-      Math.max(48, 56 * scale, (title.lineHeight + subtitle.lineHeight) * fontScale + 1),
++      Math.max(48, 56 * scale, (title.lineHeight + subtitle.lineHeight + (finish && twoLines ? 16 : 0)) * fontScale + 1),
+     ),
+     paddingTop: embedded ? 8 * scale : Math.max(insets.top, 12 * scale),
+     paddingBottom: 7 * scale,
+diff --git a/apps/mobile/src/state/workspace.ts b/apps/mobile/src/state/workspace.ts
+--- a/apps/mobile/src/state/workspace.ts
++++ b/apps/mobile/src/state/workspace.ts
+@@ -1,3 +1,5 @@
++import { useMemo } from "react";
++import { useSyncAuth } from "../features/connection/syncSession";
+ import { useAtomValue } from "@effect/atom-react";
+ import { createEnvironmentShellSummaryAtom } from "@t3tools/client-runtime/state/shell";
+ import { Atom } from "effect/reactivity";
+@@ -31,7 +33,13 @@
+ ).pipe(Atom.withLabel("mobile:has-syncing-connected-environment"));
+
+ export function useWorkspaceEnvironments() {
+-  return useAtomValue(workspaceConnections.environmentsAtom);
++  const entries = useAtomValue(workspaceConnections.environmentsAtom);
++  const { session }=useSyncAuth();
++  const names=session?.labels;
++  return useMemo(()=>names ? entries.map(item=>{
++    const alias=names[item.environmentId];
++    return alias && alias!==item.environmentLabel ? {...item, environmentLabel:alias}:item;
++  }):entries,[entries,names]);
+ }
+
+ export function useWorkspaceConnectionState() {
+diff --git a/apps/mobile/src/features/home/home-list-options.ts b/apps/mobile/src/features/home/home-list-options.ts
+--- a/apps/mobile/src/features/home/home-list-options.ts
++++ b/apps/mobile/src/features/home/home-list-options.ts
+@@ -94,7 +94,7 @@
+   };
+
+   const setSelectedEnvironmentId = (value: EnvironmentId | null) => {
+-    updateOptions({ selectedEnvironmentId: value });
++    updateOptions({ selectedEnvironmentId: value, selectedProjectKey: null });
+   };
+   const setSelectedProjectKey = (value: string | null) => {
+     updateOptions({ selectedProjectKey: value });
+diff --git a/apps/mobile/src/features/layout/AdaptiveWorkspaceLayout.tsx b/apps/mobile/src/features/layout/AdaptiveWorkspaceLayout.tsx
+--- a/apps/mobile/src/features/layout/AdaptiveWorkspaceLayout.tsx
++++ b/apps/mobile/src/features/layout/AdaptiveWorkspaceLayout.tsx
+@@ -654,8 +654,9 @@
+         .filter((environment) => environment.connectionState === "connected")
+         .map((environment) => environment.environmentId),
+     );
++    const target = Platform.OS === "android" && !environmentId ? listEnvironmentId : null;
+     const destination = newTaskDestination({
+-      projects,
++      projects:target ? projects.filter(p=>p.environmentId===target) : projects,
+       requestId: uuidv4(),
+       useLastProject: saved?.useLastProjectForNewThreads,
+       currentProject: environmentId && projectId ? { environmentId, projectId } : undefined,
+@@ -668,7 +669,7 @@
+           )
+         : undefined,
+       lastProject: saved?.lastThreadProject,
+-      onReadyMachine: readNewThreadProject,
++      onReadyMachine: target ? project=>project : readNewThreadProject,
+     });
+     // Without a project the draft would only push the picker over itself a frame later; open it directly.
+     if (destination.draft.projectId === undefined) {
+diff --git a/apps/mobile/src/features/threads/new-task-flow-provider.tsx b/apps/mobile/src/features/threads/new-task-flow-provider.tsx
+--- a/apps/mobile/src/features/threads/new-task-flow-provider.tsx
++++ b/apps/mobile/src/features/threads/new-task-flow-provider.tsx
+@@ -1,3 +1,5 @@
++import { Platform } from "react-native";
++import {mobilePreferencesAtom} from "../../state/preferences";
+ import { ActiveNewTaskContext, ActiveNewTaskEnvironmentContext } from "../../state/active-new-task";
+ import { orderPinnedEnvironmentsFirst } from "@t3tools/client-runtime/state/presentation";
+ import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+@@ -255,6 +257,10 @@
+   }>,
+ ) {
+   const projects = useProjects();
++  const preferences=useAtomValue(mobilePreferencesAtom);
++  const preferred=Platform.OS==="android" && preferences._tag==="Success" ? preferences.value.threadListFilters?.environmentId : null;
++  const accounts=useWorkspaceEnvironments();
++  const homeMachine=preferred && !props.routeDraftId && accounts.some(item=>item.isEnabled&&item.environmentId===preferred) ? preferred : null;
+   const messages = useMessages();
+   const threads = useThreadShells();
+   const { savedConnectionsById } = useSavedRemoteConnections();
+@@ -264,7 +270,7 @@
+     scopes: buildHomeProjectScopes(
+       {
+         projects,
+-        environmentId: null,
++        environmentId: homeMachine,
+         projectGroupingMode: groupingSettings.sidebarProjectGroupingMode,
+       },
+       messages,
+@@ -351,7 +357,7 @@
+     (selectedEnvironmentIdOverride !== null &&
+     projects.some((project) => project.environmentId === selectedEnvironmentIdOverride)
+       ? selectedEnvironmentIdOverride
+-      : (projects[0]?.environmentId ?? null));
++      : (homeMachine ?? projects[0]?.environmentId ?? null));
+   const projectsForEnvironment = pipe(
+     projects,
+     Arr.filter((project) => project.environmentId === selectedEnvironmentId),
+diff --git a/apps/mobile/src/features/home/AndroidHomeFab.android.tsx b/apps/mobile/src/features/home/AndroidHomeFab.android.tsx
+--- a/apps/mobile/src/features/home/AndroidHomeFab.android.tsx
++++ b/apps/mobile/src/features/home/AndroidHomeFab.android.tsx
+@@ -35,8 +35,8 @@
+ export function AndroidHomeFabLayout(props: ComponentProps<typeof SharedAndroidHomeFabLayout>) {
+   const floatingTabsEnabled = useAndroidFloatingTabs();
+   const insets = useSafeAreaInsets();
+-  const { appearance } = useAppearancePreferences();
+-  const { fontScale } = useWindowDimensions();
++  const { appearance,themeVariables:colors } = useAppearancePreferences();
++  const { fontScale, width: windowWidth } = useWindowDimensions();
+   const [layoutWidth, setLayoutWidth] = useState<number | null>(null);
+   const { state } = useWorkspaceState();
+   const [expanded, setExpanded] = useState(true);
+@@ -82,6 +82,8 @@
+     (!props.sidebar || floatingTabsEnabled) &&
+     state.hasConnections;
+   const showFab = fabActive && !keyboardVisible && floatingWidth !== null;
++  const compact = windowWidth / fontScale < 350;
++  const reserveFooter = showFab && !floatingTabsEnabled && compact;
+   const fabPosition = androidHomeFabPosition(insets.bottom, props.sidebar);
+   const bottomClearance = floatingTabsEnabled
+     ? insets.bottom + FLOATING_TABS.bottom + FLOATING_TABS.edge + size
+@@ -104,7 +106,7 @@
+   // Remount only the FAB when its font or pane changes to clear the cached expanded width.
+   // Floating navigation shares this row; Material split views put New thread in the rail.
+   return (
+-    <View className="flex-1" onLayout={(event) => setLayoutWidth(event.nativeEvent.layout.width)}>
++    <View className="flex-1" style={reserveFooter ? {paddingBottom:size+24,backgroundColor:colors["--color-screen"]} : undefined} onLayout={(event) => setLayoutWidth(event.nativeEvent.layout.width)}>
+       <WorkspaceTabsContext value={context}>
+         <FabScrollContext value={onScroll}>
+           <FabTopContext value={fabTop}>
+@@ -118,7 +120,7 @@
+         <ScrollComposeButton
+           key={`${appearance.baseFontSize}:${fontScale}:${floatingWidth}`}
+           size={size}
+-          expanded={floatingTabsEnabled ? false : expanded}
++          expanded={floatingTabsEnabled || compact ? false : expanded}
+           onPress={props.onStartNewTask}
+           className="absolute"
+           style={
+diff --git a/apps/mobile/src/components/ScrollComposeButton.android.tsx b/apps/mobile/src/components/ScrollComposeButton.android.tsx
+--- a/apps/mobile/src/components/ScrollComposeButton.android.tsx
++++ b/apps/mobile/src/components/ScrollComposeButton.android.tsx
+@@ -1,3 +1,6 @@
++import {useFinish} from "../lib/studio";
++import {AppText} from "./ui/AppText";
++import {SymbolView} from "./ui/AppSymbol";
+ import { NativeThemeHost } from "./ui/NativeThemeHost.android";
+ import { Box, ExtendedFloatingActionButton, Icon, Text } from "@expo/ui/jetpack-compose";
+ import {
+@@ -23,6 +26,7 @@
+   readonly style?: StyleProp<ViewStyle>;
+ }) {
+   const gt = useGT();
++  const finish=useFinish();
+   const { appearance, themeVariables: colors } = useAppearancePreferences();
+   const typography = resolveScaledTextRole("footnote", appearance.baseFontSize);
+   const { iconSize, fabSize: scaledFabSize } = useAndroidControlSizing();
+@@ -34,6 +38,21 @@
+   const rememberWidth = ({ width }: { width: number }) => {
+     setButtonWidth((previous) => Math.max(previous, width));
+   };
++  if (finish) return (
++    <Pressable
++      className={props.className} onPress={props.onPress}
++      accessibilityRole="button" accessibilityLabel={gt`New thread`}
++      style={({pressed})=>[props.style,{
++        minHeight: Math.max(fabSize,48), minWidth: Math.max(fabSize,48),
++        paddingHorizontal:props.expanded?18:10, paddingVertical:10, gap:10,
++        flexDirection:"row",alignItems:"center",justifyContent:"center",
++        borderRadius:finish.radius,backgroundColor:finish.fill,opacity:pressed?0.86:1,
++        borderTopColor:finish.id==="remi"?"#FFFFFF48":"#FFFFFF0D",borderTopWidth:1,
++      }]}>
++      <SymbolView name="square.and.pencil" size={20} tintColor={finish.ink}/>
++      {props.expanded?<AppText style={{color:finish.ink, fontSize:typography.fontSize,lineHeight:typography.lineHeight}} className="font-t3-semibold">{gt`New thread`}</AppText>:null}
++    </Pressable>
++  );
+   return (
+     <View
+       pointerEvents="box-none"
 diff --git a/apps/mobile/src/state/mediaActions.ts b/apps/mobile/src/state/mediaActions.ts
 --- a/apps/mobile/src/state/mediaActions.ts
 +++ b/apps/mobile/src/state/mediaActions.ts
@@ -2223,9 +3159,15 @@ diff --git a/apps/mobile/src/state/peerLinks.ts b/apps/mobile/src/state/peerLink
 diff --git a/apps/mobile/src/state/use-remote-environment-registry.ts b/apps/mobile/src/state/use-remote-environment-registry.ts
 --- a/apps/mobile/src/state/use-remote-environment-registry.ts
 +++ b/apps/mobile/src/state/use-remote-environment-registry.ts
-@@ -29,9 +29,9 @@
+@@ -1,3 +1,5 @@
++import { useMemo } from "react";
++import { useSyncAuth } from "../features/connection/syncSession";
+ import * as Dialog from "../components/ui/Dialog";
+ import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+ import { useAtomValue } from "@effect/atom-react";
+@@ -29,9 +31,9 @@
  import { openAccount as openAccountSheet } from "../features/layout/account-presentation";
- 
+
  const RELAY_REMOVAL_ACCOUNT_NOTE: Record<Discovery.RelayEnvironmentRegistration, string | Msg> = {
 -  registered: msg`It stays on your ${{ connect: "T3 Connect" }} account and keeps its host space. Deregister it under ${{ account: "T3 Account" }} → ${{ connect: "T3 Connect" }} to free it.`,
 -  unregistered: msg`It's no longer on your ${{ connect: "T3 Connect" }} account.`,
@@ -2234,9 +3176,21 @@ diff --git a/apps/mobile/src/state/use-remote-environment-registry.ts b/apps/mob
 +  unregistered: msg`It's no longer on your ${{ connect: "UPCode Sync" }} account.`,
 +  unknown: msg`This doesn't change your ${{ connect: "UPCode Sync" }} account. To deregister it there, use ${{ account: "UPCode Sync" }} → ${{ connect: "UPCode Sync" }}.`,
  };
- 
+
  const connectionPairingUrlAtom = Atom.make("").pipe(
-@@ -213,7 +213,7 @@
+@@ -112,7 +114,10 @@
+ );
+
+ export function useSavedEnvironmentLabels(): ReadonlyMap<EnvironmentId, string> {
+-  return useAtomValue(savedEnvironmentLabelsAtom);
++  const labels=useAtomValue(savedEnvironmentLabelsAtom);
++  const { session }=useSyncAuth();
++  const names=session?.labels;
++  return useMemo(()=>names ? new Map([...labels].map(([id,label])=>[id,names[id]??label])):labels,[labels,names]);
+ }
+
+ export const savedConnectionsByIdAtom = Atom.make((get) => {
+@@ -213,7 +218,7 @@
          environmentId,
        );
        const openAccount = {
@@ -2512,6 +3466,42 @@ diff --git a/packages/client-runtime/src/state/assetUrlMinter.ts b/packages/clie
      return new URL(relativeUrl, httpBaseUrl).toString();
    } catch {
      return null;
+diff --git a/packages/client-runtime/src/webhookAddress.ts b/packages/client-runtime/src/webhookAddress.ts
+--- a/packages/client-runtime/src/webhookAddress.ts
++++ b/packages/client-runtime/src/webhookAddress.ts
+@@ -1,4 +1,5 @@
+ import type { ScheduledTaskWebhookEndpoint } from "@t3tools/contracts";
++import { syncBasePath } from "@t3tools/shared/remote";
+ import { isLocalLoopbackHost } from "@t3tools/shared/hostClassification";
+ import { mSource, msg } from "gt-i18n";
+ import type { M } from "gt-i18n";
+@@ -17,11 +18,11 @@
+   if (endpoint.url !== null) {
+     return { address: endpoint.url, copyable: true, note: null };
+   }
+-  if (httpBaseUrl === null) {
++  if (httpBaseUrl === null || syncBasePath(new URL(httpBaseUrl)) !== "/") {
+     return {
+       address: endpoint.path,
+       copyable: false,
+-      note: resolve(msg("Link this environment to T3 Connect for a public URL.")),
++      note: resolve(msg("Use this path with an environment address the sender can reach.")),
+     };
+   }
+   const url = new URL(endpoint.path, httpBaseUrl);
+@@ -29,10 +30,10 @@
+     address: url.href,
+     copyable: true,
+     note: isLocalLoopbackHost(url.hostname)
+-      ? resolve(msg("Only this computer can call this address. Link T3 Connect for a public URL."))
++      ? resolve(msg("Only this computer can call this address."))
+       : resolve(
+           msg(
+-            "Works wherever this environment's address is reachable, for example over Tailscale or your own proxy. Link T3 Connect for a public URL.",
++            "Works wherever this environment's address is reachable, for example over Tailscale or your own proxy.",
+           ),
+         ),
+   };
 diff --git a/packages/contracts/src/auth.ts b/packages/contracts/src/auth.ts
 --- a/packages/contracts/src/auth.ts
 +++ b/packages/contracts/src/auth.ts

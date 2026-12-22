@@ -1,17 +1,13 @@
 import type { ScheduledTaskWebhookEndpoint } from "@upcode/contracts";
+import { syncBasePath } from "@upcode/shared/remote";
 import { isLocalLoopbackHost } from "@upcode/shared/hostClassification";
 
-/**
- * Where a sender can call a webhook task, as a client shows it. With UPCode
- * Connect the server returns a public URL; without it the path is resolved on
- * the address this client reaches the environment at.
- */
 export interface WebhookAddress {
   /** The URL to give a sender, or the bare path when no address is known. */
   readonly address: string;
   /** Whether `address` is a full URL a sender can call. */
   readonly copyable: boolean;
-  /** One line on who can reach `address`; null for a UPCode Connect URL. */
+  /** One line on who can reach `address`; null for a public URL. */
   readonly note: string | null;
 }
 
@@ -22,11 +18,11 @@ export function webhookAddress(
   if (endpoint.url !== null) {
     return { address: endpoint.url, copyable: true, note: null };
   }
-  if (httpBaseUrl === null) {
+  if (httpBaseUrl === null || syncBasePath(new URL(httpBaseUrl)) !== "/") {
     return {
       address: endpoint.path,
       copyable: false,
-      note: "Link this environment to UPCode Connect for a public URL.",
+      note: "Use this path with an environment address the sender can reach.",
     };
   }
   const url = new URL(endpoint.path, httpBaseUrl);
@@ -34,7 +30,7 @@ export function webhookAddress(
     address: url.href,
     copyable: true,
     note: isLocalLoopbackHost(url.hostname)
-      ? "Only this computer can call this address. Link UPCode Connect for a public URL."
-      : "Works wherever this environment's address is reachable, for example over Tailscale or your own proxy. Link UPCode Connect for a public URL.",
+      ? "Only this computer can call this address."
+      : "Works wherever this environment's address is reachable, for example over Tailscale or your own proxy.",
   };
 }

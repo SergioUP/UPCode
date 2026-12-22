@@ -95,3 +95,86 @@ NodeTest.test(
     NodeAssert.equal((await call("/v1/environments", undefined, token)).status, 401);
   },
 );
+
+NodeTest.test(
+  "linking requires a client approval and a separate one-use claim secret",
+  async (t) => {
+    let now = Date.now();
+    const email = "phone@example.invalid",
+      password = NodeCrypto.randomUUID();
+    const profile = { id: "test-slot", clientId: "test-id", clientSecret: NodeCrypto.randomUUID() };
+    const api = createSync({
+      email,
+      passwordHash: await provision(password),
+      file: ":memory:",
+      enrollmentProfiles: [profile],
+      enrollmentClock: () => now,
+    });
+    const link = api.enrollment;
+    t.after(() => api.close());
+    for (const srv of [api, link]) {
+      srv.listen(0, "127.0.0.1");
+      await NodeEvents.once(srv, "listening");
+    }
+    const post = async (srv, path, data = {}, token) =>
+      fetch("http://127.0.0.1:" + srv.address().port + path, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          ...(token ? { authorization: "Bearer " + token } : {}),
+        },
+        body: JSON.stringify(data),
+      });
+    const start = async () =>
+      (await post(link, "/enroll/start", { label: "Studio", environmentId: "pc-test" })).json();
+    const login = async (role) =>
+      (
+        await (
+          await post(api, "/v1/login", { role, email, password, environmentId: "other" })
+        ).json()
+      ).token;
+    const phone = await login("client"),
+      host = await login("host");
+    for (const path of [
+      "/v1/login",
+      "/v1/links/approve",
+      "/sync/abc/ws",
+      "/health",
+      "/enroll/claim?code=x",
+    ]) {
+      NodeAssert.equal((await post(link, path)).status, 404);
+    }
+    const a = await start();
+    NodeAssert.equal(a.code.length, 8);
+    NodeAssert.deepEqual(await (await post(link, "/enroll/claim", a)).json(), { state: "pending" });
+    NodeAssert.equal((await post(api, "/v1/links/preview", a)).status, 401);
+    NodeAssert.equal((await post(api, "/v1/links/preview", a, host)).status, 403);
+    const review = await (await post(api, "/v1/links/preview", { code: a.code }, phone)).json();
+    NodeAssert.equal(review.label, "Studio");
+    NodeAssert.equal(review.secret, undefined);
+    NodeAssert.equal((await post(api, "/v1/links/approve", { code: a.code }, phone)).status, 409);
+    NodeAssert.equal((await post(api, "/v1/links/approve", review, phone)).status, 200);
+    NodeAssert.equal(
+      (await post(link, "/enroll/claim", { code: a.code, secret: "wrong" })).status,
+      404,
+    );
+    const client = await (await post(link, "/enroll/claim", a)).json();
+    NodeAssert.equal(client.access.clientId, profile.clientId);
+    NodeAssert.equal(client.access.clientSecret, profile.clientSecret);
+    NodeAssert.equal((await post(link, "/enroll/claim", a)).status, 404);
+    const list = await (await post(api, "/v1/links", {}, phone)).json();
+    NodeAssert.equal(list.devices.length, 1);
+    NodeAssert.equal(list.available, false);
+    NodeAssert.equal(
+      (await post(api, "/v1/links/revoke", { environmentId: "pc-test" }, phone)).status,
+      200,
+    );
+    NodeAssert.equal((await post(api, "/v1/logout", {}, client.token)).status, 401);
+    const b = await start();
+    NodeAssert.equal((await post(link, "/enroll/cancel", b)).status, 200);
+    NodeAssert.equal((await post(link, "/enroll/claim", b)).status, 404);
+    const c = await start();
+    now += 300001;
+    NodeAssert.equal((await post(link, "/enroll/claim", c)).status, 404);
+  },
+);

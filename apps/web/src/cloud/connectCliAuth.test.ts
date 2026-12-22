@@ -14,34 +14,16 @@ describe("connectCliAuth", () => {
     vi.unstubAllEnvs();
   });
 
-  it("requires both the publishable key and the CLI OAuth client id", () => {
+  it("ignores legacy OAuth configuration and never redirects to Clerk", () => {
     vi.stubEnv("VITE_CLERK_PUBLISHABLE_KEY", TEST_PUBLISHABLE_KEY);
     vi.stubEnv("VITE_CLERK_JWT_TEMPLATE", "upcode-relay");
     vi.stubEnv("VITE_UPCODE_RELAY_URL", "https://relay.example.com");
+    vi.stubEnv("VITE_CLERK_CLI_OAUTH_CLIENT_ID", "oauthapp_123");
     expect(hasConnectCliAuthConfig()).toBe(false);
-
-    vi.stubEnv("VITE_CLERK_CLI_OAUTH_CLIENT_ID", "oauthapp_123");
-    expect(hasConnectCliAuthConfig()).toBe(true);
-  });
-
-  it("builds a PKCE authorize URL that redirects to the CLI's loopback listener", () => {
-    vi.stubEnv("VITE_CLERK_PUBLISHABLE_KEY", TEST_PUBLISHABLE_KEY);
-    vi.stubEnv("VITE_CLERK_CLI_OAUTH_CLIENT_ID", "oauthapp_123");
-
-    const authorizeUrl = buildConnectCliClerkAuthorizeUrl({
-      state: "state-1",
-      challenge: "challenge-1",
-      loopbackPort: 34338,
-    });
-    expect(authorizeUrl).not.toBeNull();
-
-    const url = new URL(authorizeUrl!);
-    expect(url.hostname).toBe("witty-mole-42.clerk.accounts.dev");
-    expect(url.pathname).toBe("/oauth/authorize");
-    expect(url.searchParams.get("redirect_uri")).toBe("http://127.0.0.1:34338/callback");
-    expect(url.searchParams.get("state")).toBe("state-1");
-    expect(url.searchParams.get("code_challenge")).toBe("challenge-1");
-    expect(url.searchParams.get("code_challenge_method")).toBe("S256");
+    const request = { state: "state-1", challenge: "challenge-1", loopbackPort: 34338 };
+    expect(buildConnectCliClerkAuthorizeUrl(request)).toBeNull();
+    const local = "https://example.test/connect";
+    expect(connectCliSignInRedirectUrl(request, local)).toBe(local);
   });
 
   it("returns null when the CLI OAuth client id is not configured", () => {
@@ -53,21 +35,6 @@ describe("connectCliAuth", () => {
         loopbackPort: 34338,
       }),
     ).toBeNull();
-  });
-
-  it("sends the sign-in redirect to the authorize endpoint, not back to /connect", () => {
-    vi.stubEnv("VITE_CLERK_PUBLISHABLE_KEY", TEST_PUBLISHABLE_KEY);
-    vi.stubEnv("VITE_CLERK_CLI_OAUTH_CLIENT_ID", "oauthapp_123");
-
-    const connectUrl =
-      "https://app.upcode.codes/connect#state=state-1&challenge=challenge-1&port=34338";
-    const redirectUrl = connectCliSignInRedirectUrl(
-      { state: "state-1", challenge: "challenge-1", loopbackPort: 34338 },
-      connectUrl,
-    );
-
-    expect(redirectUrl).not.toBe(connectUrl);
-    expect(new URL(redirectUrl).pathname).toBe("/oauth/authorize");
   });
 
   it("falls back to the current URL when the authorize URL cannot be built", () => {

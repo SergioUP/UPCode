@@ -92,6 +92,8 @@ def assemble(destination, archive):
 
 def copy_sources(destination):
     shutil.copytree(HERE / "src", destination / "apps/mobile/src", dirs_exist_ok=True)
+    shutil.copyfile(REPO / "apps/web/public/themes/shinobi/wallpaper.webp",
+                    destination / "apps/mobile/src/components/ui/shinobi.webp")
 
 
 def signature():
@@ -134,6 +136,7 @@ def main():
     parser.add_argument("--device")
     parser.add_argument("--port", type=int, default=8081)
     parser.add_argument("--arch", help="Android ABI, e.g. x86_64 for an Intel emulator")
+    parser.add_argument("--no-watch", action="store_true", help="Run Metro without file watching for large Windows checkouts")
     args = parser.parse_args()
     prepare()
     if args.command == "prepare":
@@ -156,16 +159,22 @@ def main():
         for directory, files in [
             (APP, ["app.config.test.ts", "src/features/home/homeThreadList.test.ts",
                    "src/features/layout/workspace/navigation-tab-order.test.ts",
-                   "src/lib/appLinking.test.ts", "src/features/connection/pairing.test.ts"]),
+                   "src/lib/appLinking.test.ts", "src/features/connection/pairing.test.ts",
+                   "src/features/connection/syncRoutes.test.ts", "src/features/connection/syncAccess.test.ts",
+                   "src/features/connection/syncSession.test.ts", "src/lib/studio.test.ts"]),
             (WORK / "packages/client-runtime", ["src/connection/routes.test.ts",
                                                "src/connection/compatibility.test.ts"]),
             (WORK / "packages/shared", ["src/remote.test.ts"]),
         ]:
             run([vp, "test", "run", *files], directory, env)
+        compiler = WORK / "node_modules/.bin" / ("effect-tsgo.cmd" if os.name == "nt" else "effect-tsgo")
+        run([str(compiler), "tsc", "--noEmit"], APP, env)
     elif args.command == "dev":
+        if args.no_watch:
+            env.update(CI="1", EXPO_OFFLINE="1")
         env["NODE_OPTIONS"] = (env.get("NODE_OPTIONS", "") + " --dns-result-order=ipv4first").strip()
         run(cli + ["start", "--dev-client", "--scheme", "upcode-dev", "--localhost",
-                   "--port", str(args.port), "--max-workers", "2"], APP, env)
+                   "--port", str(args.port), "--max-workers", "4" if args.no_watch else "2"], APP, env)
     elif args.command == "ios":
         run(cli + ["run:ios", "--no-bundler"] + (["--device", args.device] if args.device else []), APP, env)
     else:

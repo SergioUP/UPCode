@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import { HttpClient, HttpClientRequest, FetchHttpClient } from "effect/http";
 import * as Schema from "effect/Schema";
+import * as NetAddress from "effect/net/NetAddress";
 
 const Frame = Schema.Struct({
   id: Schema.String,
@@ -35,9 +36,19 @@ export function allowedRequest(method: string, path: string) {
   );
 }
 
+/** Forward to the listening socket. Only wildcard binds need a loopback address. */
+export function syncLocalOrigin(address: NetAddress.InetAddress) {
+  if (!NetAddress.isUnspecified(address.address)) return NetAddress.formatUrlUnsafe(address);
+  const loopback = NetAddress.isInetAddressV6(address)
+    ? NetAddress.ipv6Loopback
+    : NetAddress.ipv4Loopback;
+  return new URL(`http://${NetAddress.formatUrlHost(loopback)}:${address.port}`).origin;
+}
+
 export function startTunnel(options: {
   origin: string;
   token: string;
+  headers?: Record<string, string>;
   label: string;
   local: string;
   pair: () => Promise<string>;
@@ -52,7 +63,11 @@ export function startTunnel(options: {
   function connect() {
     if (stopped) return;
     options.state("connecting");
-    const upstream = new WebSocket(options.origin.replace(/^http/, "ws") + "/v1/host");
+    const endpoint = options.origin.replace(/^http/, "ws") + "/v1/host";
+    const upstream =
+      options.headers && Object.keys(options.headers).length
+        ? new WebSocket(endpoint, { headers: options.headers })
+        : new WebSocket(endpoint);
     active = upstream;
     const sockets = new Map<string, WebSocket>();
     const controller = new AbortController();

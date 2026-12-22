@@ -1,10 +1,20 @@
+import { useFinish } from "../../lib/studio";
+import { StudioArt } from "./StudioDetails";
 import { StyleSheet, View } from "react-native";
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from "react-native-svg";
 import { useControlTheme } from "./useControlTheme";
 
 // Fixed-size decoration stays outside scrolling lists and never intercepts touches.
-export function SyncTint({ height = 172 }: { height?: number }) {
+export function SyncTint({
+  height = 172,
+  compact = false,
+}: {
+  height?: number;
+  compact?: boolean;
+}) {
+  const finish = useFinish();
   const dark = useControlTheme().colorScheme === "dark";
+  if (finish) return <StudioArt finish={finish} height={height} compact={compact} />;
   return (
     <View pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill, { height }]}>
       <Svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 400 180">
@@ -34,6 +44,14 @@ export function SyncTint({ height = 172 }: { height?: number }) {
 }
 
 export function SyncAccent() {
+  const finish = useFinish();
+  if (finish)
+    return (
+      <View
+        pointerEvents="none"
+        style={[StyleSheet.absoluteFill, { backgroundColor: finish.fill }]}
+      />
+    );
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <Svg width="100%" height="100%">

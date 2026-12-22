@@ -8,8 +8,8 @@ to keep a terminal open.
 Install the `upcode` CLI first ([Install UPCode](./install.md#command-line)), then
 run these commands on the machine that will host UPCode:
 
-| Task                            | Command                |
-| ------------------------------- | ---------------------- |
+| Task                            | Command                    |
+| ------------------------------- | -------------------------- |
 | Install and start               | `upcode service install`   |
 | Inspect status and log location | `upcode service status`    |
 | Move to a newer release         | `upcode update`            |
@@ -53,8 +53,7 @@ service is still installed and will start at the next login.
 
 Windows background services are not supported.
 
-UPCode Connect can offer service installation during setup, but the two are managed
-separately. Signing out of UPCode Connect does not stop or uninstall the service.
+Disconnecting UPCode Sync leaves the background service running.
 
 ## Troubleshooting
 
@@ -84,8 +83,8 @@ that session open.
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `linger-unavailable`                    | Run `loginctl show-user "$(id -un)" --property=Linger` and check that systemd-logind is available.                             |
 | `user-manager-unavailable`              | Run `systemctl --user status` in a login session for the service user; check your distribution's systemd user-session support. |
-| `service-disabled` or `service-stopped` | Read the log and `systemctl --user status upcode.service`, then use the repair command printed by UPCode.                     |
-| `restart-pending`                       | A newer version is installed but the service still runs the previous one. Run `upcode service restart`.                            |
+| `service-disabled` or `service-stopped` | Read the log and `systemctl --user status upcode.service`, then use the repair command printed by UPCode.                      |
+| `restart-pending`                       | A newer version is installed but the service still runs the previous one. Run `upcode service restart`.                        |
 
 On macOS, check **System Settings → General → Login Items** if the service no
 longer starts at login. If agent work cannot access Desktop, Documents, or
@@ -93,5 +92,5 @@ Downloads, it may need Full Disk Access for the `upcode` executable listed in
 `ProgramArguments` in
 `~/Library/LaunchAgents/com.sergioup.upcode.service.plist`.
 
-For failures after signing in to UPCode Connect, see
-[connection troubleshooting](./remote-access.md#upcode-connect-troubleshooting).
+For help reaching a computer from your phone, see
+[connection troubleshooting](./remote-access.md#upcode-sync-troubleshooting).

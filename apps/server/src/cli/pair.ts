@@ -78,7 +78,7 @@ export class NoRunningServerError extends Schema.TaggedError<NoRunningServerErro
     return [
       "No running UPCode server found.",
       ...this.checkedStatePaths.map((statePath) => `  checked ${statePath}`),
-      "Start one with `npx upcode serve`, or connect this machine with UPCode Connect: `npx upcode connect`.",
+      "Start one with `npx upcode serve`, then run `npx upcode pair`.",
     ].join("\n");
   }
 }
