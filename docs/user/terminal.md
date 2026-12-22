@@ -12,6 +12,9 @@ without leaving terminal input. Ctrl+Shift+Home and Ctrl+Shift+End jump to the
 start and latest output; use Cmd instead of Ctrl on macOS. Full-screen terminal
 programs keep these navigation keys.
 
+Paste with Ctrl+V or Ctrl+Shift+V on Windows, Ctrl+Shift+V on Linux, and Cmd+V on macOS.
+Ctrl+Alt+V stays available to terminal applications on Windows.
+
 To copy all retained output, choose Select all in the terminal's context menu,
 then copy. Cmd+A on macOS and Ctrl+Shift+A elsewhere select the same output.
 Ctrl+A still moves to the beginning of shell input on Windows and Linux.

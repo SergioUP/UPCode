@@ -27,3 +27,13 @@ describe("videoMimeType", () => {
     expect(videoMimeType({ name: "recording.mp4", mimeType: "image/png" })).toBeNull();
   });
 });
+
+it("recognizes MPEG transport-stream recordings without treating TypeScript files as video", () => {
+  expect(videoMimeType({ name: "clamp.mts", mimeType: "application/octet-stream" })).toBeNull();
+  expect(videoMimeType({ name: "recording.m2t", mimeType: "video/mp2t" })).toBe("video/mp2t");
+  expect(videoMimeType({ name: "clip.m2ts", mimeType: "video/mp2t" })).toBe("video/mp2t");
+  expect(videoMimeType({ name: "clip.m2ts", mimeType: "" })).toBe("video/mp2t");
+  expect(videoMimeType({ name: "clip.m2t", mimeType: "application/octet-stream" })).toBe(
+    "video/mp2t",
+  );
+});

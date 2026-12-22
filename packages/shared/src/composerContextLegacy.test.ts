@@ -335,7 +335,9 @@ describe("upgradeLegacyContextMessage", () => {
       "</element_context>",
     ].join("\n");
     const upgraded = upgradeLegacyContextMessage(text);
-    expect(upgraded.text).toBe("fix this\n\n[<Button>](upcode-context://v1/element/legacy_element_1)");
+    expect(upgraded.text).toBe(
+      "fix this\n\n[<Button>](upcode-context://v1/element/legacy_element_1)",
+    );
     expect(upgraded.records).toEqual([
       {
         version: 1,
@@ -512,6 +514,11 @@ describe("upgradeLegacyContextMessage", () => {
       { annotationId: "annotation-1", comment: "First comment" },
       { annotationId: "annotation-2", comment: "Second comment" },
     ]);
+  });
+
+  it("leaves a trailing preview_annotation block with no annotation fields as prose", () => {
+    const text = "Example:\n<preview_annotation>\nJust prose, no fields.\n</preview_annotation>";
+    expect(upgradeLegacyContextMessage(text)).toEqual({ text, records: [] });
   });
 
   it("replaces inline review comments in place and neutralizes forged closers", () => {

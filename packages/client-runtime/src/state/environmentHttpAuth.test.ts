@@ -758,3 +758,29 @@ describe("orchestration HTTP compatibility header", () => {
     });
   });
 });
+
+it.effect("waits for an older history page that takes longer than a few seconds to arrive", () =>
+  Effect.gen(function* () {
+    const requested = yield* Deferred.make<void>();
+    let answer: () => void = () => {};
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const harness = makeHarness(() => {
+      Deferred.doneUnsafe(requested, Effect.void);
+      return answered.then(() => Response.json(THREAD_HISTORY));
+    });
+    const load = yield* fetchEnvironmentThreadHistoryPage({
+      ...harness.input,
+      threadId: THREAD.projection.thread.id,
+      cursor: "older-page",
+    }).pipe(Effect.provide(harness.httpLayer), Effect.forkChild({ startImmediately: true }));
+
+    yield* Deferred.await(requested);
+    yield* TestClock.adjust("20 seconds");
+    answer();
+
+    expect(yield* Fiber.join(load)).toEqual(THREAD_HISTORY);
+    expect(harness.calls).toHaveLength(1);
+  }),
+);

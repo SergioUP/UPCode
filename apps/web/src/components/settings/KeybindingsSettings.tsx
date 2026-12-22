@@ -1474,6 +1474,8 @@ export function KeybindingsSettingsPanel() {
           <Button
             type="button"
             variant="outline"
+            size="sm-multiline"
+            className="max-w-full"
             disabled={isAddingBinding || !canWriteSettings}
             onClick={() => setIsAddingBinding(true)}
           >

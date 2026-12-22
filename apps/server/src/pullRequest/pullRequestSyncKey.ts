@@ -5,8 +5,27 @@ import {
   SourceControlProviderKind,
   type ThreadPullRequestKey,
 } from "@upcode/contracts";
-import { sourceControlRepositorySelector } from "@upcode/shared/sourceControl";
+import {
+  canonicalRepositoryKey,
+  sourceControlRepositorySelector,
+} from "@upcode/shared/sourceControl";
 import { normalizeThreadPullRequestKey } from "@upcode/shared/threadPullRequests";
+
+function isAzureProjectHost(host: string, identity: RepositoryIdentity): boolean {
+  const candidate = host.toLowerCase();
+  if (candidate === pullRequestHostOf(identity, SourceControlProviderKind.make("azure-devops"))) {
+    return true;
+  }
+  // The legacy hostname embeds the organization that the modern URL puts in its first segment.
+  const [authority, organization] = canonicalRepositoryKey(
+    identity.canonicalKey.toLowerCase(),
+  ).split("/");
+  return (
+    authority === "dev.azure.com" &&
+    !!organization &&
+    (candidate === authority || candidate === `${organization}.visualstudio.com`)
+  );
+}
 
 /** Convert checkout-scoped references to the host-level identity used by linked threads. */
 export function pullRequestSyncKey(
@@ -17,9 +36,7 @@ export function pullRequestSyncKey(
     if (
       reference.repository.toLowerCase() !==
         sourceControlRepositorySelector(identity)?.toLowerCase() ||
-      (reference.host !== undefined &&
-        reference.host.toLowerCase() !==
-          pullRequestHostOf(identity, SourceControlProviderKind.make("azure-devops")))
+      (reference.host !== undefined && !isAzureProjectHost(reference.host, identity))
     )
       return null;
     const [host, ...repository] = identity.canonicalKey.split("/");

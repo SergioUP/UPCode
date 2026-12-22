@@ -562,11 +562,13 @@ it.layer(NodeServices.layer)("providerMaintenance", (it) => {
       provider: driver("packageTool"),
       packageName: null,
       updateExecutable: "C:\\Program Files\\Tool\\tool.exe",
-      updateArgs: ["update"],
+      updateArgs: ["update", "a\u2018b\u2019c\u201ad\u201be"],
       updateLockKey: "tool",
       platform: "win32",
     });
-    expect(windows.update?.command).toBe("& 'C:\\Program Files\\Tool\\tool.exe' update");
+    expect(windows.update?.command).toBe(
+      "& 'C:\\Program Files\\Tool\\tool.exe' update 'a\u2018\u2018b\u2019\u2019c\u201a\u201ad\u201b\u201be'",
+    );
   });
 
   it.effect.skipIf(windowsHost)("carries the native updater's environment into the action", () =>
