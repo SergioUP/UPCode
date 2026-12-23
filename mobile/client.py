@@ -213,8 +213,12 @@ def main():
         if os.name == "nt":
             gradle[0] = str(APP / "android/gradlew.bat")
             gradle.extend(["--init-script", str(HERE / "windows.gradle")])
+        # ML Kit speech publishes Kotlin 2.4 metadata. Expo's default 2.2 cannot read it.
+        gradle.append("-Pandroid.kotlinVersion=2.4.0")
         if release:
-            gradle.extend(["--init-script", str(HERE / "release.gradle")])
+            # Finish generating JNI headers for every linked library before compiling the app.
+            gradle.insert(1, "generateCodegenArtifactsFromSchema")
+            gradle.extend(["--no-parallel", "--no-daemon", "--init-script", str(HERE / "release.gradle")])
         if args.arch:
             gradle.append("-PreactNativeArchitectures=" + args.arch)
         run(gradle, APP / "android", env)

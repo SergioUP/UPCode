@@ -35,6 +35,8 @@ Para un teléfono Android conectado por USB, usa `adb reverse tcp:18083 tcp:1808
 
 Desde la raíz, ejecuta `python mobile/client.py apk --arch arm64-v8a,x86_64` para un teléfono ARM64 y un emulador x86_64. Para un teléfono ARM64 basta con `--arch arm64-v8a`. El comando usa la variante de producción `com.sergioup.upcode` y un proyecto nativo separado en `.upcode/r`. El APK incluye el código y los recursos. Para acceder a los equipos necesita conexión con Sync, pero no requiere Metro.
 
+En Windows usa una ruta corta para el repositorio. Si Gradle falla al abrir `prefab_command.bat`, las rutas internas de las bibliotecas nativas pueden superar el límite de Windows. El constructor fija Kotlin 2.4 para el módulo de voz y genera las cabeceras JNI antes de compilar.
+
 El resultado en `.upcode/r/apps/mobile/android/app/build/outputs/apk/release/app-release-unsigned.apk` se firma por separado. Conserva la clave de firma fuera del repositorio y guarda una copia protegida. En las actualizaciones conserva esa clave e incrementa `UPCODE_ANDROID_VERSION_CODE`. La versión visible se puede indicar en `UPCODE_MOBILE_VERSION`. Usa las herramientas del SDK de Android desde el directorio de salida, con la ruta del almacén privado y su alias. El comando de firma pide la contraseña de forma interactiva.
 
 ```sh
