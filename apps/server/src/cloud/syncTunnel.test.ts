@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as NetAddress from "effect/net/NetAddress";
+import { enrollmentOrigins } from "./UpcodeSync.ts";
 import { allowedRequest, syncLocalOrigin } from "./syncTunnel.ts";
 
 describe("UPCode Sync host forwarding", () => {
@@ -41,5 +42,30 @@ describe("UPCode Sync host forwarding", () => {
     ["GET", "/"],
   ])("rejects %s %s", (method, path) => {
     expect(allowedRequest(method, path)).toBe(false);
+  });
+});
+
+describe("mobile enrollment origins", () => {
+  it("normalizes each installation's two origins independently", () => {
+    expect(enrollmentOrigins("https://My.Sync.example:443/", "https://join.example:8443")).toEqual({
+      origin: "https://my.sync.example",
+      linkOrigin: "https://join.example:8443",
+    });
+  });
+
+  it.each([
+    "https://sync.example:8443",
+    "https://sync.example./",
+    "http://join.example",
+    "https://user@join.example",
+    "https://join.example/enroll",
+    "https://join.example?key=1",
+    "https://relay.t3.codes",
+  ])("rejects an invalid enrollment address %s", (link) => {
+    expect(() => enrollmentOrigins("https://sync.example", link)).toThrow();
+  });
+
+  it("also validates the origin where the approved profile will be used", () => {
+    expect(() => enrollmentOrigins("http://sync.example", "https://join.example")).toThrow();
   });
 });

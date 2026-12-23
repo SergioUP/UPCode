@@ -31,6 +31,21 @@ adb -s emulator-5554 shell "am start -a android.intent.action.VIEW -d 'upcode-de
 
 Para un teléfono Android conectado por USB, usa `adb reverse tcp:18083 tcp:18083` y abre Metro en `http://127.0.0.1:18083`. En macOS usa `python3 mobile/client.py ios` con Xcode y ejecuta Metro en el mismo puerto. El flujo de firma de iOS requiere una identidad propia.
 
+## APK autónomo de Android
+
+Desde la raíz, ejecuta `python mobile/client.py apk --arch arm64-v8a,x86_64` para un teléfono ARM64 y un emulador x86_64. Para un teléfono ARM64 basta con `--arch arm64-v8a`. El comando usa la variante de producción `com.sergioup.upcode` y un proyecto nativo separado en `.upcode/r`. El APK incluye el código y los recursos. Para acceder a los equipos necesita conexión con Sync, pero no requiere Metro.
+
+El resultado en `.upcode/r/apps/mobile/android/app/build/outputs/apk/release/app-release-unsigned.apk` se firma por separado. Conserva la clave de firma fuera del repositorio y guarda una copia protegida. En las actualizaciones conserva esa clave e incrementa `UPCODE_ANDROID_VERSION_CODE`. La versión visible se puede indicar en `UPCODE_MOBILE_VERSION`. Usa las herramientas del SDK de Android desde el directorio de salida, con la ruta del almacén privado y su alias. El comando de firma pide la contraseña de forma interactiva.
+
+```sh
+zipalign -P 16 -f 4 app-release-unsigned.apk aligned.apk
+apksigner sign --ks /ruta/privada/identidad.p12 --ks-key-alias upcode --out UPCode.apk aligned.apk
+apksigner verify --verbose --print-certs UPCode.apk
+adb install -r UPCode.apk
+```
+
+Si cambia la revisión o el parche, conserva la carpeta generada anterior fuera de la ruta de trabajo antes de preparar otra compilación. No publiques los almacenes de claves ni la configuración de los equipos.
+
 ## Cuenta y servidor
 
 La dirección de Metro solo sirve el código del cliente de desarrollo. Configura por separado el origen HTTPS de [UPCode Sync](../infra/sync/README.md) en la bienvenida o en los ajustes de cuenta. Introduce el correo y la contraseña de tu servidor. Si el dominio usa Cloudflare Access, rellena también **Client ID** y **Client Secret** con el token de servicio asignado a este móvil. Usa una credencial distinta en cada equipo. Con **Importar archivo de Access (.txt)** puedes elegir un archivo de texto con el origen HTTPS en la primera línea y las dos cabeceras `CF-Access-Client-Id` y `CF-Access-Client-Secret` en líneas independientes, cada una seguida de dos puntos y su valor. Comprueba el dominio antes de iniciar sesión. Tras el acceso, la app guarda la sesión y las credenciales en SecureStore. El archivo original sigue en tu poder y contiene el secreto en texto plano. Cierra sesión para cambiar de servidor o renovar las credenciales de Access. También se conserva el emparejamiento directo. El servidor de Sync y cada equipo con UPCode deben estar en línea. El cliente guarda la sesión en SecureStore y conserva las rutas locales independientes al cerrar sesión.
@@ -39,9 +54,9 @@ Los equipos de la versión anterior de UPCode ofrecen un subconjunto de las capa
 
 ## Añadir un ordenador
 
-La vinculación automática apunta al servicio predeterminado. Si usas otro dominio, elige **Iniciar sesión o usar otro servidor** en el ordenador y configura el mismo servidor que en el móvil.
+Para el alta por QR, indica en el ordenador el origen HTTPS de Sync que usas en el móvil y el origen HTTPS de vinculación de tu instalación. Deben tener nombres de host distintos. Si no tienes una entrada de vinculación, elige **Iniciar sesión o usar otro servidor** y configura el mismo servidor que en el móvil.
 
-En el equipo nuevo del servicio predeterminado abre **Ajustes → UPCode Sync**, ponle un nombre y elige **Vincular con el móvil**. Mantén abierta la pantalla hasta que indique que el equipo está conectado. En tu móvil con sesión iniciada abre **Settings → UPCode Sync → Añadir equipo**. Escanea el QR o escribe los ocho caracteres, comprueba el nombre y el código en ambas pantallas y pulsa **Aprobar equipo**. El código caduca en cinco minutos.
+En el equipo nuevo abre **Ajustes → UPCode Sync**, ponle un nombre y elige **Vincular con el móvil**. Mantén abierta la pantalla hasta que indique que el equipo está conectado. En tu móvil con sesión iniciada abre **Settings → UPCode Sync → Añadir equipo**. Escanea el QR o escribe los ocho caracteres, comprueba el nombre y el código en ambas pantallas y pulsa **Aprobar equipo**. El código caduca en cinco minutos.
 
 Si tienes varios equipos, elige uno al entrar en Chats. **Cambiar equipo** vuelve al selector. Desde **Añadir equipo** también puedes desvincular un ordenador aprobado. Una conexión directa por LAN permanece independiente.
 
@@ -49,6 +64,6 @@ En Android, abre **Settings → Appearance → Themes** para elegir [One Dark, S
 
 ## Actualización
 
-La instalación descarga las dependencias del registro de npm. Mantén las personalizaciones en esta carpeta. No edites la copia generada como único registro de un cambio. Para actualizar la revisión, comprueba los contratos HTTP, el formato de los tickets, los destinos de red, los permisos y las capacidades del servidor. Si cambia el parche, conserva la carpeta generada anterior fuera de `.upcode/m` antes de regenerarla. El script evita escribir sobre una copia de revisión desconocida.
+La instalación descarga las dependencias del registro de npm. Mantén las personalizaciones en esta carpeta. No edites la copia generada como único registro de un cambio. Para actualizar la revisión, comprueba los contratos HTTP, el formato de los tickets, los destinos de red, los permisos y las capacidades del servidor. Si cambia el parche, conserva la carpeta generada anterior fuera de `.upcode/m` o `.upcode/r` antes de regenerarla. El script evita escribir sobre una copia de revisión desconocida.
 
 La licencia del código original se conserva en `.upcode/m/LICENSE`. La carpeta anterior `apps/mobile` conserva la compatibilidad con el monorepo. Los comandos de desarrollo de esa carpeta abren este cliente. Los antiguos procesos de publicación mediante EAS están desactivados. Las pruebas de GitHub Actions verifican el cliente y el servicio privado sin publicar binarios ni activar actualizaciones remotas.

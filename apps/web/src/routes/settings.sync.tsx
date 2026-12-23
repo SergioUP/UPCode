@@ -111,8 +111,8 @@ function SyncSettings() {
             <div className="space-y-4">
               <h3 className="text-base font-semibold">{status.label}</h3>
               <p>
-                En el móvil abre UPCode Sync → Añadir equipo. Escanea el QR o escribe el código y
-                confirma el nombre.
+                Comprueba que el móvil usa {status.origin}. Abre UPCode Sync → Añadir equipo.
+                Escanea el QR o escribe el código y confirma el nombre.
               </p>
               <QRCodeSvg
                 value={"upcode-link:v1:" + code}
@@ -142,12 +142,33 @@ function SyncSettings() {
                 className="space-y-3"
                 onSubmit={(event) => {
                   event.preventDefault();
+                  const fields = new FormData(event.currentTarget);
                   void configure({
                     action: "enroll",
-                    label: String(new FormData(event.currentTarget).get("label") ?? ""),
+                    label: String(fields.get("label") ?? ""),
+                    origin: String(fields.get("origin") ?? ""),
+                    linkOrigin: String(fields.get("linkOrigin") ?? ""),
                   });
                 }}
               >
+                <label className="grid gap-1">
+                  Servidor de Sync
+                  <Input
+                    name="origin"
+                    type="url"
+                    required
+                    defaultValue={status.origin}
+                    placeholder="https://…"
+                  />
+                </label>
+                <label className="grid gap-1">
+                  Servidor de vinculación
+                  <Input name="linkOrigin" type="url" required placeholder="https://…" />
+                </label>
+                <p className="text-muted-foreground">
+                  Usa el mismo servidor de Sync que en el móvil y el dominio de alta de tu
+                  instalación. Si no tienes un segundo dominio, inicia sesión manualmente.
+                </p>
                 <label className="grid gap-1">
                   Nombre del equipo
                   <Input

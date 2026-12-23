@@ -1,7 +1,5 @@
 import {
   AuthStandardClientScopes,
-  DEFAULT_MOBILE_SYNC_ORIGIN,
-  DEFAULT_MOBILE_LINK_ORIGIN,
   MobileSyncAccess,
   type MobileSyncAction,
   MobileSyncStatus,
@@ -79,6 +77,7 @@ function originFor(raw: string) {
     url.protocol === "http:" &&
     url.hostname === "127.0.0.1";
   if (
+    /(^|\.)t3\.codes\.?$/i.test(url.hostname) ||
     (!local && url.protocol !== "https:") ||
     url.username ||
     url.password ||
@@ -88,6 +87,15 @@ function originFor(raw: string) {
   )
     throw Error("Expected an HTTPS origin");
   return url.origin;
+}
+
+export function enrollmentOrigins(origin: string, linkOrigin: string) {
+  const sync = originFor(origin);
+  const link = originFor(linkOrigin);
+  if (new URL(sync).hostname.replace(/\.$/, "") === new URL(link).hostname.replace(/\.$/, "")) {
+    throw Error("Use a separate enrollment host");
+  }
+  return { origin: sync, linkOrigin: link };
 }
 
 export const layer = Layer.effect(
@@ -102,12 +110,18 @@ export const layer = Layer.effect(
     const empty: Status = {
       state: "disabled",
       email: "",
-      origin: DEFAULT_MOBILE_SYNC_ORIGIN,
+      origin: "",
       expires: 0,
     };
-    let challenge: typeof Challenge.Type | undefined;
-    const linkRequest = (operation: "start" | "claim" | "cancel", data: object) =>
-      HttpClientRequest.post(DEFAULT_MOBILE_LINK_ORIGIN + "/enroll/" + operation).pipe(
+    let challenge:
+      | { request: typeof Challenge.Type; origin: string; linkOrigin: string }
+      | undefined;
+    const linkRequest = (
+      linkOrigin: string,
+      operation: "start" | "claim" | "cancel",
+      data: object,
+    ) =>
+      HttpClientRequest.post(linkOrigin + "/enroll/" + operation).pipe(
         HttpClientRequest.bodyJson(data),
         Effect.flatMap(http.execute),
         Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
@@ -117,7 +131,7 @@ export const layer = Layer.effect(
     let session: typeof Saved.Type | undefined;
     let stop: (() => void) | undefined;
     const status = Effect.gen(function* () {
-      if (challenge && challenge.expires <= (yield* Clock.currentTimeMillis)) {
+      if (challenge && challenge.request.expires <= (yield* Clock.currentTimeMillis)) {
         challenge = undefined;
         current = empty;
       }
@@ -187,16 +201,20 @@ export const layer = Layer.effect(
               return yield* new SyncError();
             const descriptor = yield* environment.getDescriptor;
             const label = input.label.trim() || descriptor.label;
-            const result = yield* linkRequest("start", {
+            const { origin, linkOrigin } = yield* Effect.try(() =>
+              enrollmentOrigins(input.origin, input.linkOrigin),
+            );
+            const result = yield* linkRequest(linkOrigin, "start", {
               environmentId: descriptor.environmentId,
               label,
             }).pipe(
               Effect.flatMap(HttpClientResponse.filterStatusOk),
               Effect.flatMap(HttpClientResponse.schemaBodyJson(Challenge)),
             );
-            challenge = result;
+            challenge = { request: result, origin, linkOrigin };
             current = {
               ...empty,
+              origin,
               state: "pairing",
               code: result.code,
               label,
@@ -206,14 +224,14 @@ export const layer = Layer.effect(
           }
           if (input.action === "cancel" || input.action === "claim") {
             const pending = challenge;
-            if (!pending || pending.code !== input.code) return current;
+            if (!pending || pending.request.code !== input.code) return current;
             if (input.action === "cancel") {
               challenge = undefined;
               current = empty;
-              yield* linkRequest("cancel", pending).pipe(Effect.ignore);
+              yield* linkRequest(pending.linkOrigin, "cancel", pending.request).pipe(Effect.ignore);
               return current;
             }
-            const result = yield* linkRequest("claim", pending);
+            const result = yield* linkRequest(pending.linkOrigin, "claim", pending.request);
             if (result.status === 404 || result.status === 409) {
               challenge = undefined;
               current = empty;
@@ -226,7 +244,7 @@ export const layer = Layer.effect(
             if (answer.environmentId !== (yield* environment.getEnvironmentId))
               return yield* new SyncError();
             return yield* remember({
-              origin: DEFAULT_MOBILE_SYNC_ORIGIN,
+              origin: pending.origin,
               email: answer.email,
               token: answer.token,
               expires: answer.expires,

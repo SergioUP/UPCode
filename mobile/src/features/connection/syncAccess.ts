@@ -63,8 +63,6 @@ export function parseAccessProfile(text: string) {
   };
 }
 
-export const defaultSyncOrigin = "https://upcode-sync.serguialescloud.dev";
-
 export function parseLinkCode(raw: string) {
   const match = /^(?:upcode-link:v1:)?([A-HJ-NP-Z2-9]{4})[ -]?([A-HJ-NP-Z2-9]{4})$/i.exec(
     raw.trim(),

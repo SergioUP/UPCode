@@ -678,11 +678,13 @@ export const MobileSyncAccess = Schema.Struct({
   clientSecret: TrimmedNonEmptyString,
 });
 
-export const DEFAULT_MOBILE_SYNC_ORIGIN = "https://upcode-sync.serguialescloud.dev";
-export const DEFAULT_MOBILE_LINK_ORIGIN = "https://upcode-link.serguialescloud.dev";
-
 export const MobileSyncAction = Schema.Union([
-  Schema.Struct({ action: Schema.Literal("enroll"), label: Schema.String }),
+  Schema.Struct({
+    action: Schema.Literal("enroll"),
+    label: Schema.String,
+    origin: Schema.String,
+    linkOrigin: Schema.String,
+  }),
   Schema.Struct({ action: Schema.Literal("claim"), code: Schema.String }),
   Schema.Struct({ action: Schema.Literal("cancel"), code: Schema.String }),
   Schema.Struct({

@@ -1,4 +1,3 @@
-import { defaultSyncOrigin } from "./syncAccess";
 import { LinkComputer } from "./LinkComputer";
 import { useFinish, headingStyle } from "../../lib/studio";
 import { syncConnectionId } from "@t3tools/shared/remote";
@@ -137,8 +136,8 @@ export function SyncAccount({ onClose }: { readonly onClose: () => void }) {
   const insets = useSafeAreaInsets();
   const { width, fontScale } = useWindowDimensions();
   const finish = useFinish();
-  const [editServer, setEditServer] = useState(false);
-  const [origin, setOrigin] = useState(lastOrigin || defaultSyncOrigin);
+  const [editServer, setEditServer] = useState(!lastOrigin);
+  const [origin, setOrigin] = useState(lastOrigin);
   const [email, setEmail] = useState(session?.email ?? "");
   const [password, setPassword] = useState("");
   const [advanced, setAdvanced] = useState(false);
@@ -618,7 +617,7 @@ export function SyncAccount({ onClose }: { readonly onClose: () => void }) {
               {submitting ? "Conectando…" : session ? "Actualizar equipos" : "Iniciar sesión"}
             </AppText>
           </Pressable>
-          {session && isSignedIn && session.origin === defaultSyncOrigin ? (
+          {session && isSignedIn ? (
             <LinkComputer
               disabled={submitting}
               call={(path, body) =>

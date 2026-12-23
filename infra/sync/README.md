@@ -41,7 +41,7 @@ Si ya usas UPCode.Sync.Server, conserva su API, PostgreSQL y el destino del tún
 
 ## Vincular equipos y móvil
 
-Para el alta por QR del servicio predeterminado, sigue la [guía del móvil](../../mobile/README.md#añadir-un-ordenador). Para el alta manual en un servidor propio, en cada ordenador entra en **Ajustes → UPCode Sync** desde la sesión administradora del propio equipo. Abre **Iniciar sesión o usar otro servidor**. Introduce el origen HTTPS, correo y contraseña. Espera al estado Conectado. Se guarda el token de sesión en el almacén de secretos del servidor local. El proceso de UPCode tiene que seguir activo.
+Para el alta por QR con el segundo dominio configurado, sigue la [guía del móvil](../../mobile/README.md#añadir-un-ordenador). Para el alta manual en un servidor propio, en cada ordenador entra en **Ajustes → UPCode Sync** desde la sesión administradora del propio equipo. Abre **Iniciar sesión o usar otro servidor**. Introduce el origen HTTPS, correo y contraseña. Espera al estado Conectado. Se guarda el token de sesión en el almacén de secretos del servidor local. El proceso de UPCode tiene que seguir activo.
 
 En la app Expo de este repositorio abre **Settings → UPCode Sync** o **Añadir entorno**. Introduce el mismo origen y la cuenta. La app descubre los equipos en línea y canjea automáticamente un código temporal distinto por equipo. Abre las conversaciones desde la lista habitual. Usa **Actualizar equipos** cuando añadas un equipo o uno que estuviera apagado vuelva a estar disponible. Para cambiar el servidor, cierra la sesión primero. Si pierdes un móvil, cambia el hash, reinicia Sync y revoca el cliente en Conexiones de cada UPCode.
 

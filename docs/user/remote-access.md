@@ -17,8 +17,9 @@ Use **Cambiar equipo** to switch. Keep UPCode running on the computer.
 **Añadir equipo** and choose **Desvincular**. Direct LAN connections stay separate.
 
 For the first phone, sign in with the private account and its Cloudflare Access
-profile. The automatic enrollment button uses the default UPCode Sync service.
-For [your own server](../../infra/sync/README.md), open **Iniciar sesión o usar
+profile if required. For QR enrollment, enter the same HTTPS Sync address on the
+computer and specify the separate enrollment host configured for your installation.
+If [your server](../../infra/sync/README.md) has no enrollment host, open **Iniciar sesión o usar
 otro servidor** and use its HTTPS address, email and password. When the domain
 uses Cloudflare Access, use a separate service token on each device.
 

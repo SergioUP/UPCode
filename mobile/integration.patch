@@ -15,7 +15,7 @@ diff --git a/apps/mobile/app.config.test.ts b/apps/mobile/app.config.test.ts
  
  afterEach(() => {
    vi.unstubAllEnvs();
-@@ -26,20 +17,19 @@
+@@ -26,20 +17,21 @@
  });
  
  it.each([
@@ -45,6 +45,8 @@ diff --git a/apps/mobile/app.config.test.ts b/apps/mobile/app.config.test.ts
 +  expect(config.extra?.relay).toBeUndefined();
 +  expect(config.extra?.clerk).toBeUndefined();
 +  expect(config.extra?.eas).toBeUndefined();
++  expect(JSON.stringify(config.plugins)).not.toContain("@clerk/");
++  expect(config.android?.versionCode).toBeGreaterThan(0);
 +  expect(config.owner).toBeUndefined();
  });
 diff --git a/apps/mobile/app.config.ts b/apps/mobile/app.config.ts
@@ -218,18 +220,19 @@ diff --git a/apps/mobile/app.config.ts b/apps/mobile/app.config.ts
        // System picture in picture needs background audio to start and survive outside the app.
        UIBackgroundModes: ["audio"],
        ITSAppUsesNonExemptEncryption: false,
-@@ -304,8 +283,8 @@
+@@ -304,8 +283,9 @@
    android: {
      icon: variant.assets.appIcon,
      package: variant.androidPackage,
 -    ...(repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE
 -      ? { googleServicesFile: repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE }
++    versionCode: Number(repoEnv.UPCODE_ANDROID_VERSION_CODE ?? "1"),
 +    ...(repoEnv.UPCODE_ANDROID_GOOGLE_SERVICES_FILE
 +      ? { googleServicesFile: repoEnv.UPCODE_ANDROID_GOOGLE_SERVICES_FILE }
        : {}),
      adaptiveIcon: {
        backgroundColor: variant.assets.androidAdaptiveBackgroundColor,
-@@ -319,14 +298,6 @@
+@@ -319,14 +299,6 @@
      predictiveBackGestureEnabled: true,
      // expo-sensors declares this for its pedometer, which the app does not use.
      blockedPermissions: ["android.permission.ACTIVITY_RECOGNITION"],
@@ -244,16 +247,16 @@ diff --git a/apps/mobile/app.config.ts b/apps/mobile/app.config.ts
    },
    web: {
      favicon: variant.assets.appIcon,
-@@ -390,7 +361,7 @@
+@@ -389,8 +361,6 @@
+         mode: APP_VARIANT === "development" ? "development" : "production",
        },
      ],
-     // Gate Clerk here: withoutIosPersonalTeamCapabilities runs too early to strip its entitlement.
+-    // Gate Clerk here: withoutIosPersonalTeamCapabilities runs too early to strip its entitlement.
 -    ["@clerk/expo", { theme: "./clerk-theme.json", appleSignIn: !isIosPersonalTeamBuild }],
-+    ["@clerk/expo", { theme: "./clerk-theme.json", appleSignIn: false }],
      "expo-web-browser",
      [
        "expo-quick-actions",
-@@ -419,7 +390,7 @@
+@@ -419,7 +389,7 @@
        "expo-camera",
        {
          cameraPermission:
@@ -262,7 +265,7 @@ diff --git a/apps/mobile/app.config.ts b/apps/mobile/app.config.ts
          microphonePermission,
          barcodeScannerEnabled: true,
          recordAudioAndroid: true,
-@@ -440,14 +411,12 @@
+@@ -440,14 +410,12 @@
          dark: {
            backgroundColor: "#0a0a0a",
          },
@@ -280,7 +283,7 @@ diff --git a/apps/mobile/app.config.ts b/apps/mobile/app.config.ts
              backgroundColor: "#000000",
            },
          },
-@@ -495,29 +464,8 @@
+@@ -495,29 +463,8 @@
    extra: {
      appVariant: APP_VARIANT,
      iosPersonalTeamBuild: isIosPersonalTeamBuild,
@@ -341,7 +344,16 @@ diff --git a/apps/mobile/metro.config.js b/apps/mobile/metro.config.js
 diff --git a/apps/mobile/package.json b/apps/mobile/package.json
 --- a/apps/mobile/package.json
 +++ b/apps/mobile/package.json
-@@ -174,6 +174,7 @@
+@@ -51,8 +51,6 @@
+     "eas-build-on-success": "node scripts/upload-sourcemaps.mts build"
+   },
+   "dependencies": {
+-    "@clerk/expo": "catalog:",
+-    "@clerk/expo-native-components": "1.1.3",
+     "@effect/atom-react": "catalog:",
+     "@exodus/bytes": "1.15.1",
+     "@expo-google-fonts/dm-sans": "^0.4.2",
+@@ -174,6 +172,7 @@
        ]
      },
      "autolinking": {
@@ -349,7 +361,7 @@ diff --git a/apps/mobile/package.json b/apps/mobile/package.json
        "buildFromSource": [
          "@expo/ui",
          "expo-ui",
-@@ -189,6 +190,8 @@
+@@ -189,6 +188,8 @@
        ],
        "ios": {
          "exclude": [
@@ -720,63 +732,189 @@ diff --git a/apps/mobile/src/features/browser/TunnelWebView.tsx b/apps/mobile/sr
 diff --git a/apps/mobile/src/features/cloud/AccountView.tsx b/apps/mobile/src/features/cloud/AccountView.tsx
 --- a/apps/mobile/src/features/cloud/AccountView.tsx
 +++ b/apps/mobile/src/features/cloud/AccountView.tsx
-@@ -12,7 +12,7 @@
- const USER_PROFILE_CUSTOM_PAGES = [
-   {
-     path: "t3-connect",
+@@ -1,50 +1 @@
+-import { useAuth } from "@clerk/expo";
+-import {
+-  AuthView,
+-  type UserProfileCustomPage,
+-  UserProfileView,
+-} from "@clerk/expo/native-components";
+-import { useEffect, useState } from "react";
+-import { View } from "react-native";
+-
+-import { T3ConnectProfilePage } from "./T3ConnectProfilePage";
+-
+-const USER_PROFILE_CUSTOM_PAGES = [
+-  {
+-    path: "t3-connect",
 -    label: "T3 Connect",
-+    label: "UPCode Sync",
-     icon: "globe",
-     content: <T3ConnectProfilePage />,
-   },
-@@ -28,7 +28,7 @@
-   const { onClose } = props;
- 
-   // Clerk reports sign-in and sign-out only through its auth store (the native views and the
+-    icon: "globe",
+-    content: <T3ConnectProfilePage />,
+-  },
+-] satisfies UserProfileCustomPage[];
+-
+-/** Sign-in or the profile. Signing in or out finishes its job, so it closes. */
+-export function AccountView(props: { readonly onClose: () => void }) {
+-  const { isLoaded, isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
+-  // Fixed once Clerk loads, so signing out closes the profile instead of flashing the
+-  // sign-in form, and signing in closes before onboarding presents its own sheet.
+-  const [shownSignedIn, setShownSignedIn] = useState<boolean | null>(null);
+-  if (isLoaded && shownSignedIn === null) setShownSignedIn(isSignedIn === true);
+-  const { onClose } = props;
+-
+-  // Clerk reports sign-in and sign-out only through its auth store (the native views and the
 -  // T3 Connect page can each change it), so this follows that store.
-+  // UPCode Sync page can each change it), so this follows that store.
-   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- closes the sheet when Clerk's auth store reports a sign-in or sign-out
-   useEffect(() => {
-     if (shownSignedIn !== null && isLoaded && (isSignedIn === true) !== shownSignedIn) onClose();
+-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- closes the sheet when Clerk's auth store reports a sign-in or sign-out
+-  useEffect(() => {
+-    if (shownSignedIn !== null && isLoaded && (isSignedIn === true) !== shownSignedIn) onClose();
+-  }, [isLoaded, isSignedIn, onClose, shownSignedIn]);
+-
+-  return (
+-    <View collapsable={false} className="flex-1 overflow-hidden bg-sheet">
+-      {shownSignedIn === null ? null : shownSignedIn ? (
+-        <UserProfileView
+-          customPages={USER_PROFILE_CUSTOM_PAGES}
+-          isDismissible={false}
+-          onHostBack={onClose}
+-        />
+-      ) : (
+-        <AuthView isDismissible={false} onHostBack={onClose} />
+-      )}
+-    </View>
+-  );
+-}
++export { SyncAccount as AccountView } from "../connection/SyncAccount";
 diff --git a/apps/mobile/src/features/cloud/ConnectOnboardingRouteScreen.tsx b/apps/mobile/src/features/cloud/ConnectOnboardingRouteScreen.tsx
 --- a/apps/mobile/src/features/cloud/ConnectOnboardingRouteScreen.tsx
 +++ b/apps/mobile/src/features/cloud/ConnectOnboardingRouteScreen.tsx
-@@ -23,7 +23,7 @@
- import { optOutOfConnectOnboarding } from "./connectOnboardingOptOut";
- import { hasCloudPublicConfig } from "./publicConfig";
+@@ -1,123 +1,7 @@
+-import { useGT } from "gt-react-native";
+-import { AppBar } from "../../components/ui/AppBar";
+-import { Button } from "../../components/ui/Button";
+-import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
++import { useNavigation } from "@react-navigation/native";
++import { SyncAccount } from "../connection/SyncAccount";
  
+-import { useAuth } from "@clerk/expo";
+-import { useNavigation } from "@react-navigation/native";
+-import { useState } from "react";
+-import { View } from "react-native";
+-import { RefreshControl } from "../../components/ui/RefreshControl";
+-import { useSafeAreaInsets } from "react-native-safe-area-context";
+-
+-import { reportAtomCommandResult, settlePromise } from "@t3tools/client-runtime/state/runtime";
+-import { AppText as Text } from "../../components/ui/AppText";
+-import { useRemoteConnections } from "../../state/use-remote-environment-registry";
+-import { CloudEnvironmentRows } from "../connection/CloudEnvironmentRows";
+-import { splitEnvironmentSections } from "../connection/environmentSections";
+-import { useConnectionController } from "../connection/useConnectionController";
+-import {
+-  ConnectionTracesSwitch,
+-  connectionTracesAvailable,
+-} from "../observability/ConnectionTracesSwitch";
+-import { optOutOfConnectOnboarding } from "./connectOnboardingOptOut";
+-import { hasCloudPublicConfig } from "./publicConfig";
+-
 -// Only reachable with cloud config: onboarding is requested after a T3 Connect
-+// Only reachable with cloud config: onboarding is requested after a UPCode Sync
- // sign-in, and appLinking drops the deep link otherwise.
+-// sign-in, and appLinking drops the deep link otherwise.
  export function ConnectOnboardingRouteScreen() {
-   return hasCloudPublicConfig() ? <ConfiguredConnectOnboardingRouteScreen /> : null;
-@@ -66,7 +66,7 @@
-   return (
-     <View collapsable={false} className="flex-1 bg-sheet">
-       <AppBar
+-  return hasCloudPublicConfig() ? <ConfiguredConnectOnboardingRouteScreen /> : null;
++  const navigation = useNavigation();
++  return <SyncAccount onClose={() => navigation.goBack()} />;
+ }
+-
+-function ConfiguredConnectOnboardingRouteScreen() {
+-  const gt = useGT();
+-  const navigation = useNavigation();
+-  const insets = useSafeAreaInsets();
+-  const { isSignedIn, userId } = useAuth({ treatPendingAsSignedOut: false });
+-  const { connectedEnvironments, onSetEnvironmentEnabled, onRemoveEnvironmentPress } =
+-    useRemoteConnections();
+-  const { refreshRelayEnvironments } = useConnectionController();
+-  const { connectedCloudEnvironments } = splitEnvironmentSections({
+-    connectedEnvironments,
+-    cloudEnvironments: null,
+-  });
+-
+-  const [isRefreshing, setIsRefreshing] = useState(false);
+-  const handleRefresh = () => {
+-    setIsRefreshing(true);
+-    void refreshRelayEnvironments().finally(() => setIsRefreshing(false));
+-  };
+-
+-  const handleClose = () => {
+-    navigation.goBack();
+-  };
+-
+-  // Persist before dismissing so quick sign-out/sign-in cannot outrun the write.
+-  const handleDontShowAgain = () => {
+-    void (async () => {
+-      if (userId) {
+-        const result = await settlePromise(() => optOutOfConnectOnboarding(userId));
+-        reportAtomCommandResult(result, { label: "connect onboarding opt-out" });
+-      }
+-      navigation.goBack();
+-    })();
+-  };
+-
+-  return (
+-    <View collapsable={false} className="flex-1 bg-sheet">
+-      <AppBar
 -        title={gt`Set up ${{ product: "T3 Connect" }}`}
-+        title={gt`Set up ${{ product: "UPCode Sync" }}`}
-         onClose={handleClose}
-         refresh={{
-           accessibilityLabel: gt`Refresh environments`,
-@@ -98,7 +98,7 @@
-         ) : (
-           <View collapsable={false} className="rounded-[24px] bg-grouped-card p-5">
-             <Text className="text-sm leading-normal text-foreground-muted">
+-        onClose={handleClose}
+-        refresh={{
+-          accessibilityLabel: gt`Refresh environments`,
+-          disabled: isRefreshing,
+-          onPress: handleRefresh,
+-        }}
+-      />
+-      <ScrollView
+-        nestedScrollEnabled
+-        alwaysBounceVertical
+-        contentInsetAdjustmentBehavior="automatic"
+-        showsVerticalScrollIndicator={false}
+-        className="flex-1"
+-        contentContainerStyle={{
+-          gap: 16,
+-          paddingHorizontal: 20,
+-          paddingTop: 16,
+-          paddingBottom: Math.max(insets.bottom, 18) + 18,
+-        }}
+-        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} />}
+-      >
+-        {isSignedIn ? (
+-          <CloudEnvironmentRows
+-            connectedCloudEnvironments={connectedCloudEnvironments}
+-            onSetEnvironmentEnabled={onSetEnvironmentEnabled}
+-            onRemoveEnvironment={onRemoveEnvironmentPress}
+-            showHeader={false}
+-          />
+-        ) : (
+-          <View collapsable={false} className="rounded-[24px] bg-grouped-card p-5">
+-            <Text className="text-sm leading-normal text-foreground-muted">
 -              {gt`Sign in to your T3 account to set up ${{ product: "T3 Connect" }}.`}
-+              {gt`Sign in to your T3 account to set up ${{ product: "UPCode Sync" }}.`}
-             </Text>
-           </View>
-         )}
-@@ -109,7 +109,7 @@
-               <ConnectionTracesSwitch />
-             </View>
-             <Text className="px-2 text-sm leading-normal text-foreground-muted">
+-            </Text>
+-          </View>
+-        )}
+-
+-        {isSignedIn && connectionTracesAvailable ? (
+-          <View collapsable={false} className="gap-2">
+-            <View collapsable={false} className="overflow-hidden rounded-[24px] bg-grouped-card">
+-              <ConnectionTracesSwitch />
+-            </View>
+-            <Text className="px-2 text-sm leading-normal text-foreground-muted">
 -              {gt`Helps the T3 Code team fix connection problems. Traces hold timings, error types, an ID for this app session, and the app version, never your threads, prompts, or code. You can change this in Settings > About T3 Code > Diagnostics.`}
-+              {gt`Helps the UPCode team fix connection problems. Traces hold timings, error types, an ID for this app session, and the app version, never your threads, prompts, or code. You can change this in Settings > About UPCode > Diagnostics.`}
-             </Text>
-           </View>
-         ) : null}
+-            </Text>
+-          </View>
+-        ) : null}
+-
+-        {userId ? (
+-          <Button label={gt`Don't show this again`} tone="text" onPress={handleDontShowAgain} />
+-        ) : null}
+-      </ScrollView>
+-    </View>
+-  );
+-}
 diff --git a/apps/mobile/src/features/cloud/HostRequestsSection.tsx b/apps/mobile/src/features/cloud/HostRequestsSection.tsx
 --- a/apps/mobile/src/features/cloud/HostRequestsSection.tsx
 +++ b/apps/mobile/src/features/cloud/HostRequestsSection.tsx
@@ -839,7 +977,44 @@ diff --git a/apps/mobile/src/features/cloud/publicConfig.ts b/apps/mobile/src/fe
 diff --git a/apps/mobile/src/features/connection/CloudEnvironmentRows.tsx b/apps/mobile/src/features/connection/CloudEnvironmentRows.tsx
 --- a/apps/mobile/src/features/connection/CloudEnvironmentRows.tsx
 +++ b/apps/mobile/src/features/connection/CloudEnvironmentRows.tsx
-@@ -102,7 +102,7 @@
+@@ -2,7 +2,6 @@
+ import { Button } from "../../components/ui/Button";
+ import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
+ import { ConnectionTraceId } from "./ConnectionTraceId";
+-import { useAuth } from "@clerk/expo";
+ import { SymbolView } from "../../components/ui/AppSymbol";
+ import {
+   hasSavedBearerRoute,
+@@ -28,7 +27,6 @@
+ import { serverEnvironment } from "../../state/server";
+ import { environmentPresentations } from "../../state/presentation";
+ import { availableCloudEnvironmentPresentation } from "../cloud/cloudEnvironmentPresentation";
+-import { hasCloudPublicConfig } from "../cloud/publicConfig";
+ import { ConnectionStatusDot } from "./ConnectionStatusDot";
+ import { useConnectionDiagnosis } from "./ConnectionDiagnosisDetails";
+ import { environmentStatusText } from "./environmentStatusText";
+@@ -50,20 +48,6 @@
+   if (props.showcaseSignedIn !== undefined) {
+     return props.showcaseSignedIn ? <CloudEnvironmentRowsContent {...props} /> : null;
+   }
+-  // No cloud config means no `ClerkProvider` either, so `useAuth` would throw.
+-  if (!hasCloudPublicConfig()) {
+-    return <ConnectedOnlyCloudEnvironmentRows {...props} />;
+-  }
+-  return <SignedInCloudEnvironmentRows {...props} />;
+-}
+-
+-function SignedInCloudEnvironmentRows(props: CloudEnvironmentRowsProps) {
+-  const { isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
+-  if (!isSignedIn) return <ConnectedOnlyCloudEnvironmentRows {...props} />;
+-  return <CloudEnvironmentRowsContent {...props} />;
+-}
+-
+-function ConnectedOnlyCloudEnvironmentRows(props: CloudEnvironmentRowsProps) {
+   if (props.connectedCloudEnvironments.length === 0) return null;
+   return <CloudEnvironmentRowsContent {...props} discoveryAvailable={false} />;
+ }
+@@ -102,7 +86,7 @@
      <View collapsable={false} className={cn("gap-3", showHeader && "mt-5")}>
        {showHeader ? (
          <View className="px-1">
@@ -848,7 +1023,7 @@ diff --git a/apps/mobile/src/features/connection/CloudEnvironmentRows.tsx b/apps
          </View>
        ) : null}
  
-@@ -161,7 +161,7 @@
+@@ -161,7 +145,7 @@
        !controller.relayDiscovery.isRefreshing ? (
          <View collapsable={false} className="gap-3 rounded-[24px] bg-grouped-card p-5">
            <Text className="text-base font-t3-bold text-foreground">
@@ -1606,97 +1781,748 @@ diff --git a/apps/mobile/src/features/settings/SettingsEnvironmentsRouteScreen.t
 diff --git a/apps/mobile/src/features/settings/SettingsNotificationsRouteScreen.tsx b/apps/mobile/src/features/settings/SettingsNotificationsRouteScreen.tsx
 --- a/apps/mobile/src/features/settings/SettingsNotificationsRouteScreen.tsx
 +++ b/apps/mobile/src/features/settings/SettingsNotificationsRouteScreen.tsx
-@@ -200,7 +200,7 @@
-           contentContainerClassName="px-5 pt-4"
-         >
-           <Text className="text-base text-foreground-muted">
--            {gt`Notifications require ${{ product: "T3 Connect" }} in this app build.`}
-+            {gt`Notifications require ${{ product: "UPCode Sync" }} in this app build.`}
-           </Text>
-         </ScrollView>
-       </SettingsScreen>
-@@ -287,7 +287,7 @@
-       if (!agentAwarenessNotificationsReady()) {
-         Dialog.alert(
-           gt`Couldn't finish enabling notifications`,
--          gt`Notification access was granted, but this device could not be registered with ${{ product: "T3 Connect" }}. Notifications will start once registration succeeds.`,
-+          gt`Notification access was granted, but this device could not be registered with ${{ product: "UPCode Sync" }}. Notifications will start once registration succeeds.`,
-         );
-       }
-       return;
-@@ -325,7 +325,7 @@
-       if (Exit.isFailure(registered) && !Cause.hasInterruptsOnly(registered.cause)) {
-         Dialog.alert(
-           gt`Couldn't update notifications`,
--          gt`Your choice is saved, but this device could not reach ${{ product: "T3 Connect" }}. It will apply the next time you open the app.`,
-+          gt`Your choice is saved, but this device could not reach ${{ product: "UPCode Sync" }}. It will apply the next time you open the app.`,
-         );
-       }
-     }
-@@ -334,8 +334,8 @@
+@@ -1,662 +1,14 @@
+-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+-import { getMessages, msg, useGT, useMessages } from "gt-react-native";
+-import * as Dialog from "../../components/ui/Dialog";
+-import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
+-import {
+-  AuthRelayConfigureScope,
+-  AuthRelayWriteScope,
+-  type EnvironmentId,
+-} from "@t3tools/contracts";
+-import { readEnvironmentScope } from "../../state/session";
+-import { appAtomRegistry } from "../../state/atom-registry";
+-import { serverEnvironment } from "../../state/server";
+-import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
+-import { useAuth } from "@clerk/expo";
+-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+-import * as Notifications from "expo-notifications";
+-import * as Cause from "effect/Cause";
+-import * as Effect from "effect/Effect";
+-import * as Exit from "effect/Exit";
+-import * as Schema from "effect/Schema";
+-import { AsyncResult } from "effect/reactivity";
+-import { useRef, useState, useSyncExternalStore } from "react";
+-import { Linking, Platform } from "react-native";
+-import { useSafeAreaInsets } from "react-native-safe-area-context";
+-
+-import { AppText as Text } from "../../components/ui/AppText";
+-import {
+-  createEnvironmentCommand,
+-  isAtomCommandInterrupted,
+-  reportAtomCommandResult,
+-  settleAsyncResult,
+-  settlePromise,
+-  squashAtomCommandFailure,
+-} from "@t3tools/client-runtime/state/runtime";
+-import { supportsAgentAwarenessPush } from "../agent-awareness/capabilities";
+-import {
+-  openAndroidLiveUpdateSettings,
+-  supportsAndroidLiveUpdateSettings,
+-} from "../agent-awareness/androidNotifications";
+-import {
+-  LiveActivityEnvironmentUpdateError,
+-  setLiveActivityUpdatesEnabled,
+-} from "../agent-awareness/liveActivityPreferences";
+-import { requestAgentNotificationPermission } from "../agent-awareness/notificationPermissions";
+-import {
+-  agentAwarenessNotificationsReady,
+-  getAgentAwarenessRegistrationStatus,
+-  refreshAgentAwarenessRegistration,
+-  subscribeAgentAwarenessRegistrationStatus,
+-  updateAgentAwarenessRegistrationPreferences,
+-} from "../agent-awareness/remoteRegistration";
+-import { connectionAtomRuntime } from "../../connection/runtime";
+-import {
+-  CloudEnvironmentLinkError,
+-  linkEnvironmentToCloudWithPreference,
+-  updateLinkedEnvironmentLiveActivityPreference,
+-} from "../cloud/linkEnvironment";
+-import { refreshManagedRelayEnvironments } from "../cloud/managedRelayState";
+-import { hasCloudPublicConfig, resolveRelayClerkTokenOptions } from "../cloud/publicConfig";
+-import { makePermissionStatusAtom } from "../../lib/permissionStatusAtom";
+-import { runtime } from "../../lib/runtime";
+-import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
+-import { useAtomCommand } from "../../state/use-atom-command";
+-import { useSavedRemoteConnections } from "../../state/use-remote-environment-registry";
+-import { SettingsRow } from "./components/SettingsRow";
+-import { SettingsSection } from "./components/SettingsSection";
+-import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
++import { useGT } from "gt-react-native";
++import { AppText } from "../../components/ui/AppText";
+ import { SettingsScreen } from "./components/SettingsScreen";
+-import { resolveAgentAwarenessPlatformPresentation } from "./SettingsRouteScreen.logic";
+-import { openAccount } from "../layout/account-presentation";
+-
+-const updateLiveActivityPreference = createEnvironmentCommand(connectionAtomRuntime, {
+-  label: "updateLiveActivityPreference",
+-  execute: updateLinkedEnvironmentLiveActivityPreference,
+-});
+-
+-const linkLiveActivityEnvironment = createEnvironmentCommand(connectionAtomRuntime, {
+-  label: "linkLiveActivityEnvironment",
+-  execute: linkEnvironmentToCloudWithPreference,
+-});
+-
+-const isLiveActivityEnvironmentUpdateError = Schema.is(LiveActivityEnvironmentUpdateError);
+-const isCloudEnvironmentLinkError = Schema.is(CloudEnvironmentLinkError);
+-
+-function toCloudEnvironmentLinkError(cause: unknown, message: string) {
+-  return isCloudEnvironmentLinkError(cause)
+-    ? cause
+-    : new CloudEnvironmentLinkError({ message, cause });
+-}
+-
+-const updateEnvironmentPreference = Effect.fn("updateEnvironmentPreference")(function* (
+-  environmentId: EnvironmentId,
+-  enabled: boolean,
+-) {
+-  const resolveMessage = yield* Effect.promise(() => getMessages());
+-  const exit = yield* Effect.exit(
+-    updateLiveActivityPreference.run(appAtomRegistry, { environmentId, input: enabled }),
+-  );
+-  if (Exit.isSuccess(exit)) return exit.value;
+-  return yield* toCloudEnvironmentLinkError(
+-    Cause.squash(exit.cause),
+-    resolveMessage(msg("Could not update the environment's Live Activity preference.")),
+-  );
+-});
+-
+-const saveLocalPreference = (liveActivitiesEnabled: boolean) =>
+-  saveMobilePreferences.run(appAtomRegistry, { liveActivitiesEnabled });
+-
+-const linkEnvironmentWithPreference = Effect.fn("linkEnvironmentWithPreference")(function* (
+-  environmentId: EnvironmentId,
+-  input: { readonly clerkToken: string; readonly liveActivitiesEnabled: boolean },
+-) {
+-  const resolveMessage = yield* Effect.promise(() => getMessages());
+-  const exit = yield* Effect.exit(
+-    linkLiveActivityEnvironment.run(appAtomRegistry, { environmentId, input }),
+-  );
+-  if (Exit.isSuccess(exit)) return;
+-  return yield* toCloudEnvironmentLinkError(
+-    Cause.squash(exit.cause),
+-    resolveMessage(msg("Could not configure environment relay access.")),
+-  );
+-});
+-
+-/**
+- * A policy that turns Connect off refuses relay links and preferences, which would fail the
+- * whole batch, so those environments are skipped like ones this session cannot configure.
+- */
+-function canManageConnect(
+-  environmentId: EnvironmentId,
+-  scope: typeof AuthRelayConfigureScope | typeof AuthRelayWriteScope,
+-) {
+-  const policy = appAtomRegistry.get(
+-    serverEnvironment.configValueAtom(environmentId),
+-  )?.managedPolicy;
+-  return (
+-    readEnvironmentScope(environmentId, scope) &&
+-    managedCapabilityDenial(policy, "connect") === undefined
+-  );
+-}
+-
+-type NotificationStatus = "checking" | "enabled" | "disabled" | "unsupported";
+-type LiveActivityStatus = "checking" | "enabled" | "disabled" | "signed-out" | "linking";
+-
+-const notificationStatusAtom = makePermissionStatusAtom<NotificationStatus>({
+-  label: "mobile:notification-permission",
+-  initial: "checking",
+-  read: async () => {
+-    if (Platform.OS !== "ios" && Platform.OS !== "android") return "unsupported";
+-    const result = await settlePromise(() => Notifications.getPermissionsAsync());
+-    if (result._tag === "Failure") {
+-      reportAtomCommandResult(result, { label: "notification permission refresh" });
+-      return "disabled";
+-    }
+-    return result.value.granted ? "enabled" : "disabled";
+-  },
+-});
+-
+-type LiveActivityBasis = {
+-  readonly isLoaded: boolean;
+-  readonly isSignedIn: boolean | undefined;
+-  readonly preferencesResult: unknown;
+-};
+-
+-function liveActivityStatusFrom(
+-  isLoaded: boolean,
+-  isSignedIn: boolean | undefined,
+-  preferencesResult: AsyncResult.AsyncResult<{ readonly liveActivitiesEnabled?: boolean }, unknown>,
+-): LiveActivityStatus {
+-  if (!isLoaded) return "checking";
+-  if (!isSignedIn) return "signed-out";
+-  if (AsyncResult.isFailure(preferencesResult)) return "enabled";
+-  if (!AsyncResult.isSuccess(preferencesResult)) return "checking";
+-  return preferencesResult.value.liveActivitiesEnabled === false ? "disabled" : "enabled";
+-}
+-
+-function useDeviceRegistered(): boolean {
+-  const status = useSyncExternalStore(
+-    subscribeAgentAwarenessRegistrationStatus,
+-    getAgentAwarenessRegistrationStatus,
+-    () => "unknown" as const,
+-  );
+-  return status === "registered";
+-}
+-
+-function useNotificationsReady(): boolean {
+-  return useSyncExternalStore(
+-    subscribeAgentAwarenessRegistrationStatus,
+-    agentAwarenessNotificationsReady,
+-    () => false,
+-  );
+-}
  
-   const promptSignIn = () => {
-     Dialog.alert(
+ export function SettingsNotificationsRouteScreen() {
+   const gt = useGT();
+-  if (!hasCloudPublicConfig()) {
+-    return (
+-      <SettingsScreen title={gt`Notifications`}>
+-        <ScrollView
+-          contentInsetAdjustmentBehavior="automatic"
+-          contentContainerClassName="px-5 pt-4"
+-        >
+-          <Text className="text-base text-foreground-muted">
+-            {gt`Notifications require ${{ product: "T3 Connect" }} in this app build.`}
+-          </Text>
+-        </ScrollView>
+-      </SettingsScreen>
+-    );
+-  }
+-
+-  return <ConfiguredSettingsNotificationsRouteScreen />;
+-}
+-
+-function ConfiguredSettingsNotificationsRouteScreen() {
+-  const gt = useGT();
+-  const m = useMessages();
+-  const preferencesResult = useAtomValue(mobilePreferencesAtom);
+-  const agentAwarenessPushAvailable = supportsAgentAwarenessPush();
+-  const agentAwarenessPlatform = resolveAgentAwarenessPlatformPresentation(Platform.OS, m);
+-  const agentAwarenessSubtitle =
+-    Platform.OS === "android" && !agentAwarenessPushAvailable
+-      ? gt`Install a newer app build to enable notifications`
+-      : agentAwarenessPlatform.subtitle;
+-  const insets = useSafeAreaInsets();
+-  const { getToken, isLoaded, isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
+-  const { savedConnectionsById } = useSavedRemoteConnections();
+-  const notificationStatus = useAtomValue(notificationStatusAtom);
+-  const setNotificationStatus = useAtomSet(notificationStatusAtom);
+-  // A write in progress or a failed one shows its own status until the auth or
+-  // preference state it was based on changes.
+-  const [liveActivityOverride, setLiveActivityOverride] = useState<{
+-    readonly status: LiveActivityStatus;
+-    readonly basis: LiveActivityBasis;
+-  } | null>(null);
+-  const liveActivityBasis: LiveActivityBasis = { isLoaded, isSignedIn, preferencesResult };
+-  const liveActivityStatus =
+-    liveActivityOverride !== null &&
+-    liveActivityOverride.basis.isLoaded === isLoaded &&
+-    liveActivityOverride.basis.isSignedIn === isSignedIn &&
+-    liveActivityOverride.basis.preferencesResult === preferencesResult
+-      ? liveActivityOverride.status
+-      : liveActivityStatusFrom(isLoaded, isSignedIn, preferencesResult);
+-  const setLiveActivityStatus = (status: LiveActivityStatus) =>
+-    setLiveActivityOverride({ status, basis: liveActivityBasis });
+-  const liveActivityWriteInFlight = useRef(false);
+-  const deviceRegistered = useDeviceRegistered();
+-  const notificationsReady = useNotificationsReady();
+-  const liveActivitiesPreferenceEnabled = AsyncResult.isSuccess(preferencesResult)
+-    ? preferencesResult.value.liveActivitiesEnabled !== false
+-    : true;
+-  const savePreferences = useAtomCommand(saveMobilePreferences);
+-  const [savingOnlyWhenNeeded, setSavingOnlyWhenNeeded] = useState(false);
+-  const preferencesReady = AsyncResult.isSuccess(preferencesResult) && !preferencesResult.waiting;
+-  const notificationsOnlyWhenNeeded =
+-    AsyncResult.isSuccess(preferencesResult) &&
+-    preferencesResult.value.notificationsOnlyWhenNeeded === true;
+-  const canClearLiveActivitiesPreference =
+-    AsyncResult.isSuccess(preferencesResult) &&
+-    preferencesResult.value.liveActivitiesEnabled !== false;
+-
+-  const connections = Object.values(savedConnectionsById);
+-  const environmentCount = connections.length;
+-
+-  const requestNotifications = async () => {
+-    const result = await settleAsyncResult(() =>
+-      runtime.runPromiseExit(
+-        requestAgentNotificationPermission.pipe(
+-          Effect.tap((permission) =>
+-            permission.type === "granted" ? refreshAgentAwarenessRegistration() : Effect.void,
+-          ),
+-        ),
+-      ),
+-    );
+-    if (result._tag === "Failure") {
+-      if (!isAtomCommandInterrupted(result)) {
+-        const error = squashAtomCommandFailure(result);
+-        Dialog.alert(
+-          gt`Notifications unavailable`,
+-          error instanceof Error
+-            ? (errorDisplayMessage(error, m) ?? error.message)
+-            : gt`Could not request notification permission.`,
+-        );
+-      }
+-      return;
+-    }
+-    if (result.value.type === "granted") {
+-      setNotificationStatus("enabled");
+-      if (!agentAwarenessNotificationsReady()) {
+-        Dialog.alert(
+-          gt`Couldn't finish enabling notifications`,
+-          gt`Notification access was granted, but this device could not be registered with ${{ product: "T3 Connect" }}. Notifications will start once registration succeeds.`,
+-        );
+-      }
+-      return;
+-    }
+-    if (result.value.type === "unsupported") {
+-      setNotificationStatus("unsupported");
+-      Dialog.alert(
+-        gt`Notifications unavailable`,
+-        gt`Agent notifications are unavailable on this platform.`,
+-      );
+-      return;
+-    }
+-    setNotificationStatus("disabled");
+-    if (result.value.canAskAgain) {
+-      Dialog.alert(gt`Notifications disabled`, gt`Notifications were not enabled.`);
+-      return;
+-    }
+-    Dialog.alert(
+-      gt`Notifications disabled`,
+-      gt`Notifications were denied for this app. Open Settings to enable them.`,
+-      [
+-        { text: gt`Cancel`, style: "cancel" },
+-        { text: gt`Open Settings`, onPress: () => void Linking.openSettings() },
+-      ],
+-    );
+-  };
+-
+-  const handleOnlyWhenNeededChange = async (value: boolean) => {
+-    setSavingOnlyWhenNeeded(true);
+-    const saved = await savePreferences({ notificationsOnlyWhenNeeded: value });
+-    if (saved._tag === "Success") {
+-      const registered = await runtime.runPromiseExit(
+-        updateAgentAwarenessRegistrationPreferences({ notificationsOnlyWhenNeeded: value }),
+-      );
+-      if (Exit.isFailure(registered) && !Cause.hasInterruptsOnly(registered.cause)) {
+-        Dialog.alert(
+-          gt`Couldn't update notifications`,
+-          gt`Your choice is saved, but this device could not reach ${{ product: "T3 Connect" }}. It will apply the next time you open the app.`,
+-        );
+-      }
+-    }
+-    setSavingOnlyWhenNeeded(false);
+-  };
+-
+-  const promptSignIn = () => {
+-    Dialog.alert(
 -      gt`Sign in to ${{ product: "T3 Connect" }}`,
 -      gt`Live Activity updates require ${{ product: "T3 Connect" }} so relay can deliver updates to this device.`,
-+      gt`Sign in to ${{ product: "UPCode Sync" }}`,
-+      gt`Live Activity updates require ${{ product: "UPCode Sync" }} so relay can deliver updates to this device.`,
-       [
-         { text: gt`Cancel`, style: "cancel" },
-         {
-@@ -454,7 +454,7 @@
-     } else {
-       Dialog.alert(
-         gt`Couldn't finish enabling activity updates`,
+-      [
+-        { text: gt`Cancel`, style: "cancel" },
+-        {
+-          text: gt`Continue`,
+-          onPress: openAccount,
+-        },
+-      ],
+-    );
+-  };
+-
+-  const linkEnvironments = async () => {
+-    if (!isSignedIn) {
+-      promptSignIn();
+-      return;
+-    }
+-
+-    setLiveActivityStatus("linking");
+-    if (Platform.OS === "android") {
+-      const permission = await settleAsyncResult(() =>
+-        runtime.runPromiseExit(requestAgentNotificationPermission),
+-      );
+-      if (permission._tag === "Failure") {
+-        setLiveActivityStatus("disabled");
+-        const error = squashAtomCommandFailure(permission);
+-        Dialog.alert(
+-          gt`Ongoing activity unavailable`,
+-          error instanceof Error
+-            ? (errorDisplayMessage(error, m) ?? error.message)
+-            : gt`Could not enable agent notifications.`,
+-        );
+-        return;
+-      }
+-      if (permission.value.type !== "granted") {
+-        setLiveActivityStatus("disabled");
+-        Dialog.alert(
+-          gt`Notification permission needed`,
+-          gt`Enable notifications in system Settings to show ongoing agent activity.`,
+-          [
+-            { text: gt`Cancel`, style: "cancel" },
+-            { text: gt`Open Settings`, onPress: () => void Linking.openSettings() },
+-          ],
+-        );
+-        return;
+-      }
+-      setNotificationStatus("enabled");
+-    }
+-    const tokenResult = await settlePromise(() => getToken(resolveRelayClerkTokenOptions()));
+-    if (tokenResult._tag === "Failure") {
+-      setLiveActivityStatus("disabled");
+-      const error = squashAtomCommandFailure(tokenResult);
+-      Dialog.alert(
+-        Platform.OS === "android"
+-          ? gt`Ongoing activity unavailable`
+-          : gt`Live Activities unavailable`,
+-        error instanceof Error
+-          ? (errorDisplayMessage(error, m) ?? error.message)
+-          : gt`Could not enable agent activity updates.`,
+-      );
+-      return;
+-    }
+-    if (!tokenResult.value) {
+-      promptSignIn();
+-      setLiveActivityStatus("signed-out");
+-      return;
+-    }
+-
+-    const updateResult = await settleAsyncResult(() =>
+-      runtime.runPromiseExit(
+-        setLiveActivityUpdatesEnabled({
+-          updateEnvironment: updateEnvironmentPreference,
+-          linkEnvironment: linkEnvironmentWithPreference,
+-          saveLocalPreference,
+-          canConfigureEnvironment: (id) =>
+-            canManageConnect(id, AuthRelayConfigureScope) &&
+-            canManageConnect(id, AuthRelayWriteScope),
+-          canUpdateEnvironment: (id) => canManageConnect(id, AuthRelayWriteScope),
+-          enabled: true,
+-          previousEnabled: liveActivitiesPreferenceEnabled,
+-          clerkToken: tokenResult.value,
+-          connections,
+-        }),
+-      ),
+-    );
+-    if (updateResult._tag === "Failure") {
+-      setLiveActivityStatus("disabled");
+-      if (!isAtomCommandInterrupted(updateResult)) {
+-        const error = squashAtomCommandFailure(updateResult);
+-        if (reportPartialEnvironmentUpdate(error)) return;
+-        Dialog.alert(
+-          Platform.OS === "android"
+-            ? gt`Ongoing activity unavailable`
+-            : gt`Live Activities unavailable`,
+-          error instanceof Error
+-            ? (errorDisplayMessage(error, m) ?? error.message)
+-            : gt`Could not enable agent activity updates.`,
+-        );
+-      }
+-      return;
+-    }
+-
+-    refreshManagedRelayEnvironments();
+-    setLiveActivityStatus("enabled");
+-    // Environment linking can precede device registration; only registered devices can receive Live Activities.
+-    if (updateResult.value) {
+-      Dialog.alert(
+-        gt`Some environments need an update`,
+-        gt`The device preference was saved. Update older environment servers to apply the setting there.`,
+-      );
+-    } else if (getAgentAwarenessRegistrationStatus() === "registered") {
+-      Dialog.alert(
+-        Platform.OS === "android" ? gt`Ongoing activity enabled` : gt`Live Activities enabled`,
+-        environmentCount > 0
+-          ? gt`Agent activity updates are enabled for eligible environments.`
+-          : gt`Agent activity updates are enabled. Add an environment to start receiving updates.`,
+-      );
+-    } else {
+-      Dialog.alert(
+-        gt`Couldn't finish enabling activity updates`,
 -        gt`This device could not be registered with ${{ product: "T3 Connect" }}, so activity updates won't appear yet. They'll start once registration succeeds.`,
-+        gt`This device could not be registered with ${{ product: "UPCode Sync" }}, so activity updates won't appear yet. They'll start once registration succeeds.`,
-       );
-     }
-   };
-@@ -471,7 +471,7 @@
- 
-     Dialog.alert(
-       gt`Disable notifications`,
+-      );
+-    }
+-  };
+-
+-  const handleDeviceNotificationsChange = (enabled: boolean) => {
+-    if (enabled) {
+-      if (!isSignedIn) {
+-        promptSignIn();
+-        return;
+-      }
+-      void requestNotifications();
+-      return;
+-    }
+-
+-    Dialog.alert(
+-      gt`Disable notifications`,
 -      gt`Open system Settings to disable notifications for ${{ product: "T3 Code" }}.`,
-+      gt`Open system Settings to disable notifications for ${{ product: "UPCode" }}.`,
-       [
-         { text: gt`Cancel`, style: "cancel" },
-         { text: gt`Open Settings`, onPress: () => void Linking.openSettings() },
-@@ -649,7 +649,7 @@
-                 void openAndroidLiveUpdateSettings().catch(() => {
-                   Dialog.alert(
-                     gt`Couldn't open Settings`,
+-      [
+-        { text: gt`Cancel`, style: "cancel" },
+-        { text: gt`Open Settings`, onPress: () => void Linking.openSettings() },
+-      ],
+-    );
+-  };
+-
+-  async function disableLiveActivities() {
+-    let token: string | null = null;
+-    if (isSignedIn) {
+-      const tokenResult = await settlePromise(() => getToken(resolveRelayClerkTokenOptions()));
+-      if (tokenResult._tag === "Failure") {
+-        setLiveActivityStatus("enabled");
+-        reportAtomCommandResult(tokenResult, {
+-          label: "live activity disable token lookup",
+-        });
+-        return;
+-      }
+-      token = tokenResult.value;
+-    }
+-
+-    const updateResult = await settleAsyncResult(() =>
+-      runtime.runPromiseExit(
+-        setLiveActivityUpdatesEnabled({
+-          updateEnvironment: updateEnvironmentPreference,
+-          linkEnvironment: linkEnvironmentWithPreference,
+-          saveLocalPreference,
+-          canConfigureEnvironment: (id) =>
+-            canManageConnect(id, AuthRelayConfigureScope) &&
+-            canManageConnect(id, AuthRelayWriteScope),
+-          canUpdateEnvironment: (id) => canManageConnect(id, AuthRelayWriteScope),
+-          enabled: false,
+-          previousEnabled: liveActivitiesPreferenceEnabled,
+-          clerkToken: token,
+-          connections,
+-        }),
+-      ),
+-    );
+-    if (updateResult._tag === "Failure") {
+-      setLiveActivityStatus(isSignedIn ? "enabled" : "signed-out");
+-      if (isAtomCommandInterrupted(updateResult)) return;
+-      const error = squashAtomCommandFailure(updateResult);
+-      if (reportPartialEnvironmentUpdate(error)) return;
+-      reportAtomCommandResult(updateResult, { label: "live activity disable" });
+-      Dialog.alert(
+-        Platform.OS === "android"
+-          ? gt`Ongoing activity unavailable`
+-          : gt`Live Activities unavailable`,
+-        error instanceof Error
+-          ? (errorDisplayMessage(error, m) ?? error.message)
+-          : gt`Could not turn off agent activity updates.`,
+-      );
+-      return;
+-    }
+-    refreshManagedRelayEnvironments();
+-    setLiveActivityStatus("disabled");
+-    if (updateResult.value) {
+-      Dialog.alert(
+-        gt`Some environments need an update`,
+-        gt`The device preference was saved. Update older environment servers to apply the setting there.`,
+-      );
+-    }
+-  }
+-
+-  function reportPartialEnvironmentUpdate(error: unknown): boolean {
+-    if (!isLiveActivityEnvironmentUpdateError(error)) return false;
+-    refreshManagedRelayEnvironments();
+-    Dialog.alert(
+-      gt`Some environments were updated`,
+-      gt`The device setting was not saved. The new setting was applied to: ${{ environments: error.updatedEnvironments.join(", ") }}.`,
+-    );
+-    return true;
+-  }
+-
+-  // Both writers settle their own failures, so awaiting them never throws.
+-  const handleLiveActivitiesChange = async (enabled: boolean) => {
+-    if (liveActivityWriteInFlight.current) return;
+-    if (!enabled) {
+-      liveActivityWriteInFlight.current = true;
+-      setLiveActivityStatus("linking");
+-      await disableLiveActivities();
+-      liveActivityWriteInFlight.current = false;
+-      return;
+-    }
+-
+-    if (!isSignedIn) {
+-      promptSignIn();
+-      return;
+-    }
+-
+-    liveActivityWriteInFlight.current = true;
+-    await linkEnvironments();
+-    liveActivityWriteInFlight.current = false;
+-  };
+-
+   return (
+     <SettingsScreen title={gt`Notifications`}>
+-      <ScrollView
+-        contentInsetAdjustmentBehavior="automatic"
+-        showsVerticalScrollIndicator={false}
+-        className="flex-1"
+-        contentContainerClassName="gap-6 px-5 pt-4"
+-        contentContainerStyle={{
+-          paddingBottom: Math.max(insets.bottom, 18) + 18,
+-        }}
+-      >
+-        <SettingsSection title={gt`Agent activity`}>
+-          <SettingsSwitchRow
+-            icon="bell.badge"
+-            label={gt`Device Notifications`}
+-            disabled={
+-              !agentAwarenessPlatform.supported ||
+-              !agentAwarenessPushAvailable ||
+-              notificationStatus === "checking" ||
+-              notificationStatus === "unsupported"
+-            }
+-            subtitle={agentAwarenessSubtitle}
+-            value={
+-              agentAwarenessPushAvailable && notificationStatus === "enabled" && notificationsReady
+-            }
+-            onValueChange={handleDeviceNotificationsChange}
+-          />
+-          <SettingsSwitchRow
+-            icon="person.badge.clock"
+-            label={gt`Only when a thread needs you`}
+-            subtitle={gt`Approvals, questions and failures. Finished turns stay quiet.`}
+-            disabled={
+-              !agentAwarenessPlatform.supported ||
+-              !agentAwarenessPushAvailable ||
+-              !preferencesReady ||
+-              savingOnlyWhenNeeded
+-            }
+-            value={notificationsOnlyWhenNeeded}
+-            onValueChange={(value) => void handleOnlyWhenNeededChange(value)}
+-          />
+-          <SettingsSwitchRow
+-            disabled={
+-              !agentAwarenessPlatform.supported ||
+-              !agentAwarenessPushAvailable ||
+-              !isLoaded ||
+-              liveActivityStatus === "checking" ||
+-              liveActivityStatus === "linking"
+-            }
+-            icon="bolt.circle"
+-            label={
+-              Platform.OS === "android"
+-                ? supportsAndroidLiveUpdateSettings()
+-                  ? gt`Agent Live Updates`
+-                  : gt`Ongoing Agent Activity`
+-                : gt`Live Activity Updates`
+-            }
+-            subtitle={agentAwarenessSubtitle}
+-            value={
+-              agentAwarenessPushAvailable &&
+-              (liveActivityStatus === "enabled" || liveActivityStatus === "linking") &&
+-              deviceRegistered
+-            }
+-            onValueChange={(enabled) => void handleLiveActivitiesChange(enabled)}
+-          />
+-          {/* The switch reads off until this device registers, so it cannot turn a saved preference off. */}
+-          {canClearLiveActivitiesPreference &&
+-          (liveActivityStatus === "signed-out" ||
+-            (liveActivityStatus === "enabled" && !deviceRegistered)) ? (
+-            <SettingsRow
+-              icon="bolt.circle"
+-              label={gt`Turn off Live Activity preference`}
+-              onPress={() => void handleLiveActivitiesChange(false)}
+-            />
+-          ) : null}
+-          {supportsAndroidLiveUpdateSettings() ? (
+-            <SettingsRow
+-              icon="bolt.circle"
+-              label={gt`Live Update Settings`}
+-              onPress={() => {
+-                void openAndroidLiveUpdateSettings().catch(() => {
+-                  Dialog.alert(
+-                    gt`Couldn't open Settings`,
 -                    gt`Open Android Settings, select ${{ product: "T3 Code" }}, then enable Live Updates in Notifications.`,
-+                    gt`Open Android Settings, select ${{ product: "UPCode" }}, then enable Live Updates in Notifications.`,
-                   );
-                 });
-               }}
+-                  );
+-                });
+-              }}
+-            />
+-          ) : null}
+-        </SettingsSection>
+-      </ScrollView>
++      <AppText className="px-5 pt-4 text-base text-foreground-muted">
++        Las notificaciones push no están disponibles en esta versión de UPCode Sync.
++      </AppText>
+     </SettingsScreen>
+   );
+ }
 diff --git a/apps/mobile/src/features/settings/SettingsRouteScreen.tsx b/apps/mobile/src/features/settings/SettingsRouteScreen.tsx
 --- a/apps/mobile/src/features/settings/SettingsRouteScreen.tsx
 +++ b/apps/mobile/src/features/settings/SettingsRouteScreen.tsx
-@@ -131,7 +131,7 @@
+@@ -14,7 +14,6 @@
+ } from "../layout/workspace/WorkspaceTabsContext";
+ import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
+ import { EmptyState } from "../../components/ui/EmptyState";
+-import { useAuth, useUser } from "@clerk/expo";
+ import { useAtomValue } from "@effect/atom-react";
+ import { useNavigationState } from "@react-navigation/native";
+ import { use, type ComponentProps } from "react";
+@@ -24,7 +23,6 @@
+ import { hasToolsSettings } from "@t3tools/client-runtime/tools-settings";
+ import { useSafeAreaInsets } from "react-native-safe-area-context";
+ 
+-import { hasCloudPublicConfig } from "../cloud/publicConfig";
+ import { useAdaptiveWorkspaceLayout } from "../layout/adaptive-workspace-context";
+ import { mcpFailuresByEnvironmentAtom } from "../../state/presentation";
+ import { useSavedRemoteConnections } from "../../state/use-remote-environment-registry";
+@@ -71,7 +69,7 @@
+ }
+ 
+ function SettingsListContent() {
+-  return hasCloudPublicConfig() ? <ConfiguredSettingsRouteScreen /> : <LocalSettingsRouteScreen />;
++  return <LocalSettingsRouteScreen />;
+ }
+ 
+ export function SettingsListScreen(props: {
+@@ -114,46 +112,20 @@
+   readonly rows: readonly SettingsListRow[];
+ }
+ 
+-function ConfiguredSettingsRouteScreen() {
++function LocalSettingsRouteScreen() {
+   const gt = useGT();
+-  const { isLoaded, isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
+-  const { user } = useUser();
+   const { savedConnectionsById } = useSavedRemoteConnections();
+-  const accountLabel = !isLoaded
+-    ? gt`Checking`
+-    : !isSignedIn
+-      ? gt`Sign in`
+-      : (user?.primaryEmailAddress?.emailAddress ?? gt`Signed in`);
+-
+   return (
+     <SettingsList
+       connections={[
          {
            id: "account",
            icon: "person.crop.circle",
 -          label: gt`T3 Account`,
-+          label: gt`UPCode Sync`,
-           value: accountLabel,
-           disabled: !isLoaded,
-           onPress: openAccount,
-@@ -153,7 +153,15 @@
-   const { savedConnectionsById } = useSavedRemoteConnections();
-   return (
-     <SettingsList
--      connections={[environmentsRow(gt`Environments`, Object.keys(savedConnectionsById).length)]}
-+      connections={[
-+        {
-+          id: "account",
-+          icon: "person.crop.circle",
+-          value: accountLabel,
+-          disabled: !isLoaded,
 +          label: "UPCode Sync",
-+          onPress: openAccount,
-+        },
-+        environmentsRow(gt`Environments`, Object.keys(savedConnectionsById).length),
-+      ]}
+           onPress: openAccount,
+         },
+         environmentsRow(gt`Environments`, Object.keys(savedConnectionsById).length),
+-        {
+-          id: "SettingsNotifications",
+-          icon: "bell.badge",
+-          label: gt`Notifications`,
+-          target: "SettingsNotifications",
+-        },
+       ]}
+-    />
+-  );
+-}
+-
+-function LocalSettingsRouteScreen() {
+-  const gt = useGT();
+-  const { savedConnectionsById } = useSavedRemoteConnections();
+-  return (
+-    <SettingsList
+-      connections={[environmentsRow(gt`Environments`, Object.keys(savedConnectionsById).length)]}
      />
    );
  }
@@ -3795,3 +4621,154 @@ diff --git a/packages/shared/src/threadLinks.ts b/packages/shared/src/threadLink
  }
  
  function parsedLinkSource(markdown: string) {
+diff --git a/apps/mobile/src/features/cloud/cloudAccountService.ts b/apps/mobile/src/features/cloud/cloudAccountService.ts
+--- a/apps/mobile/src/features/cloud/cloudAccountService.ts
++++ b/apps/mobile/src/features/cloud/cloudAccountService.ts
+@@ -1,4 +1,4 @@
+-import type { getClerkInstance } from "@clerk/expo";
++import type { CloudAccountSource } from "@t3tools/client-runtime/relay";
+ import {
+   createCloudAccountService,
+   ManagedRelay,
+@@ -27,7 +27,9 @@
+ import { clearConnectOnboardingRequest, requestConnectOnboarding } from "./connectOnboarding";
+ import { resolveRelayClerkTokenOptions } from "./publicConfig";
+ 
+-type ClerkInstance = ReturnType<typeof getClerkInstance>;
++type ClerkInstance = CloudAccountSource & {
++  readonly session: { getToken(options: ReturnType<typeof resolveRelayClerkTokenOptions>): Promise<string | null> } | null;
++};
+ 
+ export function deactivateCloudRelayAccount(): void {
+   setAgentAwarenessRelayTokenProvider(null);
+diff --git a/apps/mobile/src/features/cloud/CloudAuthProvider.tsx b/apps/mobile/src/features/cloud/CloudAuthProvider.tsx
+--- a/apps/mobile/src/features/cloud/CloudAuthProvider.tsx
++++ b/apps/mobile/src/features/cloud/CloudAuthProvider.tsx
+@@ -1,41 +1,9 @@
+-import { ClerkProvider, getClerkInstance } from "@clerk/expo";
+-import { resourceCache } from "@clerk/expo/resource-cache";
+-import { tokenCache } from "@clerk/expo/token-cache";
+ import type { ReactNode } from "react";
++import { deactivateCloudRelayAccount } from "./cloudAccountService";
+ 
+-import { cloudAccountService, deactivateCloudRelayAccount } from "./cloudAccountService";
+-import { resolveCloudPublicConfig } from "./publicConfig";
+-
+-const cloudConfig = resolveCloudPublicConfig();
+-// Build-time constant: null when this build has no cloud config.
+-const publishableKey = cloudConfig.relay.url ? cloudConfig.clerk.publishableKey : null;
+-
+-if (publishableKey) {
+-  // The same native singleton ClerkProvider renders with, so the service
+-  // observes it for the app's lifetime without a React subscription. Clerk
+-  // reads the resource cache only when this creates the singleton; without
+-  // it, a launch load that fails offline is never retried.
+-  cloudAccountService.attach(
+-    getClerkInstance({ publishableKey, __experimental_resourceCache: resourceCache }),
+-  );
+-} else {
+-  // Without cloud config no account can ever activate, so drop anything a
+-  // previous build with cloud enabled left registered.
+-  deactivateCloudRelayAccount();
+-}
++// Clear any stale managed account when migrating a local installation.
++deactivateCloudRelayAccount();
+ 
+ export function CloudAuthProvider(props: { readonly children: ReactNode }) {
+-  if (!publishableKey) {
+-    return props.children;
+-  }
+-
+-  return (
+-    <ClerkProvider
+-      publishableKey={publishableKey}
+-      tokenCache={tokenCache}
+-      __experimental_resourceCache={resourceCache}
+-    >
+-      {props.children}
+-    </ClerkProvider>
+-  );
++  return props.children;
+ }
+diff --git a/apps/mobile/src/features/showcase/showcaseEnvironmentRows.ts b/apps/mobile/src/features/showcase/showcaseEnvironmentRows.ts
+--- a/apps/mobile/src/features/showcase/showcaseEnvironmentRows.ts
++++ b/apps/mobile/src/features/showcase/showcaseEnvironmentRows.ts
+@@ -4,9 +4,9 @@
+ import type { ConnectedEnvironmentSummary } from "../../state/remote-runtime-types";
+ 
+ const SHOWCASE_LOCAL_ENVIRONMENT_DISPLAY_URLS: Readonly<Record<string, string>> = {
+-  "Moonbase Terminal": "https://moonbase.tail9f3a.ts.net/",
+-  "Suspense Station": "https://suspense-vps.hel1.t3.sh/",
+-  "Kernel Cabin": "http://100.82.16.5:3773/",
++  "Moonbase Terminal": "https://moonbase.example.invalid/",
++  "Suspense Station": "https://suspense-vps.hel1.example.invalid/",
++  "Kernel Cabin": "https://kernel.example.invalid/",
+ };
+ 
+ export function applyShowcaseLocalEnvironmentDisplayUrls(
+@@ -32,8 +32,8 @@
+ 
+ const pocketPiId = EnvironmentId.make("showcase-pocket-pi");
+ const pocketPiEndpoint = {
+-  httpBaseUrl: "https://pocket-pi.t3.sh",
+-  wsBaseUrl: "wss://pocket-pi.t3.sh",
++  httpBaseUrl: "https://pocket-pi.example.invalid",
++  wsBaseUrl: "wss://pocket-pi.example.invalid",
+   providerKind: "t3_relay" as const,
+ };
+ 
+@@ -42,7 +42,7 @@
+     environmentId: EnvironmentId.make("showcase-studio-gpu"),
+     // oxlint-disable-next-line t3code/no-untranslated-copy -- showcase fixture data
+     environmentLabel: "Studio GPU Pod",
+-    displayUrl: "https://studio-gpu.t3.sh",
++    displayUrl: "https://studio-gpu.example.invalid",
+     isRelayManaged: true,
+     isEnabled: true,
+     isPinned: false,
+diff --git a/apps/mobile/src/features/cloud/CloudAuthProvider.test.ts b/apps/mobile/src/features/cloud/CloudAuthProvider.test.ts
+--- a/apps/mobile/src/features/cloud/CloudAuthProvider.test.ts
++++ b/apps/mobile/src/features/cloud/CloudAuthProvider.test.ts
+@@ -10,15 +10,6 @@
+ import { setAgentAwarenessRelayTokenProvider } from "../agent-awareness/remoteRegistration";
+ import { requestConnectOnboarding } from "./connectOnboarding";
+ import { restoreCloudComposerDrafts } from "../../state/use-composer-drafts";
+-
+-vi.mock("@clerk/expo", () => ({
+-  ClerkProvider: vi.fn(),
+-  useAuth: vi.fn(),
+-}));
+-
+-vi.mock("@clerk/expo/token-cache", () => ({
+-  tokenCache: {},
+-}));
+ 
+ vi.mock("../../lib/runtime", () => ({
+   runtime: {
+diff --git a/apps/mobile/src/features/connection/ConnectionsNewRouteScreen.test.tsx b/apps/mobile/src/features/connection/ConnectionsNewRouteScreen.test.tsx
+--- a/apps/mobile/src/features/connection/ConnectionsNewRouteScreen.test.tsx
++++ b/apps/mobile/src/features/connection/ConnectionsNewRouteScreen.test.tsx
+@@ -43,7 +43,6 @@
+   useRoute: () => ({ name: "ConnectionsNew" }),
+ }));
+ vi.mock("@effect/atom-react", () => ({ useAtomValue: () => null }));
+-vi.mock("@clerk/expo", () => ({ useAuth: () => ({ isLoaded: false, isSignedIn: false }) }));
+ vi.mock("expo-camera", () => ({
+   CameraView: () => null,
+   useCameraPermissions: () => [null, vi.fn()],
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -647,12 +647,6 @@
+ 
+   apps/mobile:
+     dependencies:
+-      '@clerk/expo':
+-        specifier: 4.18.8
+-        version: 4.18.8(f3824595654b0f790445c44335cacd65)
+-      '@clerk/expo-native-components':
+-        specifier: 1.1.3
+-        version: 1.1.3(patch_hash=a9b5006674a044e9d5007b0100de6e6cb32a61589b6e564974afa759cca092df)(12503aa6a87574a36af5c410483c6fdb)
+       '@effect/atom-react':
+         specifier: 4.2.0
+         version: 4.2.0(effect@4.2.0(patch_hash=d4ec8893d28ee89bb884a206b9585a610945b518118e7d2bf764007994cbf0ea))(react@19.3.0)(scheduler@0.28.0)

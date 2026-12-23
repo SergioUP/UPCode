@@ -112,9 +112,9 @@ Con una sola cuenta puedes trabajar desde Android en varios ordenadores. Cada eq
 3. En el móvil elige **Añadir equipo**. Escanea el QR o escribe los ocho caracteres. Comprueba el nombre y el código en ambas pantallas antes de aprobar. Caduca en cinco minutos.
 4. En **Chats**, elige el ordenador antes de abrir un hilo o crear uno en un proyecto. Usa **Cambiar equipo** para trabajar en otro. Para retirar un equipo vinculado, ve a **Añadir equipo → Desvincular**.
 
-El alta por QR usa el servicio predeterminado. Para otro servidor, elige **Iniciar sesión o usar otro servidor** e introduce su dirección HTTPS y tu cuenta en cada equipo. Las conexiones directas por LAN siguen disponibles.
+El alta por QR requiere indicar en el ordenador el origen HTTPS de Sync y el dominio de vinculación de tu instalación. Si no tienes ese segundo dominio, elige **Iniciar sesión o usar otro servidor** e introduce su dirección HTTPS y tu cuenta en cada equipo. Las conexiones directas por LAN siguen disponibles.
 
-- [Preparar la app y compilar el APK de desarrollo](mobile/README.md)
+- [Compilar el APK autónomo o el cliente de desarrollo](mobile/README.md)
 - [Instalar el servicio móvil autónomo con Docker](infra/sync/README.md)
 - [Acceso remoto y conexiones directas](docs/user/remote-access.md)
 - [Despliegue compartido con PostgreSQL, copias y recuperación](docs/operations/upcode-sync.md)

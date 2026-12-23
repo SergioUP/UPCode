@@ -5,6 +5,7 @@ import os
 from pathlib import Path, PurePosixPath
 import shutil
 import subprocess
+import sys
 import tempfile
 import urllib.request
 import zipfile
@@ -14,7 +15,8 @@ ARCHIVE_HASH = "33fbba62de8886394f0627d2dd37a4d59070f95c7cbbbf26bf0a1f47db81171b
 PNPM = "12.26.0"
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
-WORK = REPO / ".upcode" / "m"
+# Separate native projects keep Expo from reusing a development manifest for a release.
+WORK = REPO / ".upcode" / ("r" if sys.argv[1:2] == ["apk"] else "m")
 APP = WORK / "apps" / "mobile"
 CACHE = Path.home() / ".cache" / "upcode" / "mobile"
 PREFIXES = ("apps/mobile/", "packages/", "scripts/lib/", "patches/", "third-party-licenses/", "assets/",
@@ -121,18 +123,20 @@ def install(env):
         machine = "arm64" if os.environ.get("PROCESSOR_ARCHITECTURE") == "ARM64" else "x64"
         binary = tools / "node_modules" / "@pnpm" / ("exe.win32-" + machine) / "pnpm.exe"
     else:
-        binary = tools / "node_modules/.bin/pnpm"
+        # --ignore-scripts leaves pnpm's POSIX launcher without a shebang.
+        binary = tools / "node_modules/pnpm/bin/pnpm.mjs"
     if not binary.exists():
         tools.mkdir(parents=True, exist_ok=True)
         run(["npm.cmd" if os.name == "nt" else "npm", "install", "--prefix", str(tools),
              "--no-audit", "--no-fund", "--ignore-scripts", "pnpm@" + PNPM], cwd=tools, env=env)
-    run([str(binary), "--filter", "@t3tools/mobile...", "--filter", "@t3tools/monorepo",
+    command = [str(binary)] if os.name == "nt" else ["node", str(binary)]
+    run([*command, "--filter", "@t3tools/mobile...", "--filter", "@t3tools/monorepo",
          "install", "--frozen-lockfile", "--ignore-scripts"], env=env)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["prepare", "install", "android", "ios", "dev", "test"])
+    parser.add_argument("command", choices=["prepare", "install", "android", "apk", "ios", "dev", "test"])
     parser.add_argument("--device")
     parser.add_argument("--port", type=int, default=8081)
     parser.add_argument("--arch", help="Android ABI, e.g. x86_64 for an Intel emulator")
@@ -147,8 +151,16 @@ def main():
     for key in list(env):
         if key.startswith(("EXPO_PUBLIC_CLERK_", "EXPO_PUBLIC_OTLP_", "T3CODE_", "EXPO_PUBLIC_SHOWCASE")):
             del env[key]
+    if args.command == "apk":
+        if args.device:
+            parser.error("Sign the release APK before installing it on a device.")
+        version = env.get("UPCODE_ANDROID_VERSION_CODE", "1")
+        if not version.isascii() or not version.isdecimal() or not 1 <= int(version) <= 2100000000:
+            parser.error("UPCODE_ANDROID_VERSION_CODE must be an integer from 1 to 2100000000")
+        env.update(APP_VARIANT="production", NODE_ENV="production")
     if args.command == "install" or not (APP / "node_modules/expo/bin/cli").exists():
-        install(env)
+        # The bundler and compiler are development dependencies even for a release.
+        install(dict(env, NODE_ENV="development"))
     if args.command == "install":
         return
     env["PATH"] = os.pathsep.join([str(WORK / "node_modules/.bin"),
@@ -178,16 +190,39 @@ def main():
     elif args.command == "ios":
         run(cli + ["run:ios", "--no-bundler"] + (["--device", args.device] if args.device else []), APP, env)
     else:
+        release = args.command == "apk"
+        # Expo reuses native folders. Never inherit a dev package id or overwrite local edits.
+        if (APP / "android").exists():
+            expected = "com.sergioup.upcode" if release else "com.sergioup.upcode.dev"
+            build = APP / "android/app/build.gradle"
+            if not build.exists() or not any(
+                line.strip().replace("'", '"') == f'applicationId "{expected}"'
+                for line in build.read_text(encoding="utf-8").splitlines()
+            ):
+                raise SystemExit("Preserve and move the previous Android project before changing variants.")
         run(cli + ["prebuild", "--platform", "android", "--no-install"], APP, env)
-        gradle = ["gradlew.bat" if os.name == "nt" else "./gradlew", ":app:assembleDebug",
+        if release:
+            manifest = (APP / "android/app/build.gradle").read_text(encoding="utf-8")
+            if not any(line.strip().replace("'", '"') == 'applicationId "com.sergioup.upcode"'
+                       for line in manifest.splitlines()):
+                raise SystemExit("Unexpected Android release identity")
+        gradle = ["gradlew.bat" if os.name == "nt" else "./gradlew",
+                  ":app:assembleRelease" if release else ":app:assembleDebug",
                   "-x", "lint", "-x", "test", "--max-workers=3", "--configure-on-demand",
                   f"-PreactNativeDevServerPort={args.port}"]
         if os.name == "nt":
             gradle[0] = str(APP / "android/gradlew.bat")
             gradle.extend(["--init-script", str(HERE / "windows.gradle")])
+        if release:
+            gradle.extend(["--init-script", str(HERE / "release.gradle")])
         if args.arch:
             gradle.append("-PreactNativeArchitectures=" + args.arch)
         run(gradle, APP / "android", env)
+        if release:
+            apk = APP / "android/app/build/outputs/apk/release/app-release-unsigned.apk"
+            if not apk.is_file():
+                raise SystemExit("Expected an unsigned release APK")
+            print(apk)
         if args.device:
             run(["adb", "-s", args.device, "install", "-r",
                  str(APP / "android/app/build/outputs/apk/debug/app-debug.apk")], env=env)
