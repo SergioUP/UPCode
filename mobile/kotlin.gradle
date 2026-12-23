@@ -1,0 +1,11 @@
+// expo-quick-actions 6 infers a mixed String/Boolean return from its icon function.
+// Keep its original language semantics while compiling ML Kit with Kotlin 2.4.
+gradle.beforeProject { project ->
+    if (project.name == "expo-quick-actions") {
+        project.tasks.configureEach { task ->
+            if (task.name == "compileReleaseKotlin" || task.name == "compileDebugKotlin") {
+                task.compilerOptions.freeCompilerArgs.addAll(["-language-version", "2.2"])
+            }
+        }
+    }
+}
