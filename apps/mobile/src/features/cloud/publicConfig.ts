@@ -1,4 +1,3 @@
-import Constants from "expo-constants";
 import { relayClerkTokenOptions } from "@upcode/shared/relayAuth";
 import { normalizeSecureRelayUrl } from "@upcode/shared/relayUrl";
 import * as Schema from "effect/Schema";
@@ -56,7 +55,7 @@ function normalizeSecureUrl(value: unknown): string | null {
   }
 }
 
-export function resolveCloudPublicConfig(extra: ExpoExtra = Constants.expoConfig?.extra) {
+export function resolveCloudPublicConfig(extra: ExpoExtra = undefined) {
   return {
     clerk: {
       publishableKey: trimNonEmpty(extra?.clerk?.publishableKey),

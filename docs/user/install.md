@@ -25,8 +25,8 @@ afterwards, that directory is not on your `PATH` yet; the installer prints the
 line to add. Set `UPCODE_CHANNEL=nightly` to install the nightly train, or
 `UPCODE_VERSION` to pin an exact version.
 
-| Task                                             | Command                                                   |
-| ------------------------------------------------ | --------------------------------------------------------- |
+| Task                                             | Command                                                       |
+| ------------------------------------------------ | ------------------------------------------------------------- |
 | Start the server and open the web app            | `upcode`                                                      |
 | Start the server without a browser               | `upcode serve`                                                |
 | Keep it running in the background (macOS, Linux) | `upcode service install` ([details](./background-service.md)) |
@@ -64,13 +64,13 @@ update it with `git pull` and a rebuild.
 Download a release from [GitHub Releases](https://github.com/SergioUP/UPCode/releases),
 or use a package manager:
 
-| Platform           | Install                            |
-| ------------------ | ---------------------------------- |
-| Windows            | `winget install SergioUP.UPCode`    |
+| Platform           | Install                           |
+| ------------------ | --------------------------------- |
+| Windows            | `winget install SergioUP.UPCode`  |
 | macOS              | `brew install --cask upcode`      |
 | Debian, Ubuntu     | `sudo apt install ./UPCode-*.deb` |
-| Arch Linux         | `yay -S upcode-bin`                |
-| Arch Linux nightly | `yay -S upcode-nightly-bin`        |
+| Arch Linux         | `yay -S upcode-bin`               |
+| Arch Linux nightly | `yay -S upcode-nightly-bin`       |
 
 The `.deb` updates itself like the other desktop builds. It asks for your
 password to install each update. If your desktop has no password prompt, the
@@ -111,7 +111,7 @@ Install UPCode from the
 [App Store](https://apps.apple.com/us/app/upcode-remote-claude-more/id6787819824) or
 [Google Play](https://play.google.com/store/apps/details?id=com.sergioup.upcode).
 The phone connects to a server on another machine. Follow
-[remote access](./remote-access.md) to link it through UPCode Connect or a pairing URL.
+[remote access](./remote-access.md) to link it through UPCode Sync on mobile or a pairing URL.
 
 Nightly builds need the beta app. The store apps cannot connect to them. A Nightly build also
 shows these links as QR codes in **Settings → General → Mobile app**.
@@ -141,7 +141,7 @@ computer.
 | Cursor      | Install [Cursor CLI](https://cursor.com/cli), then run `agent login`.                                                                                     |
 | Grok Build  | Install [Grok Build CLI](https://x.ai/cli), then run `grok login`.                                                                                        |
 | OpenCode    | Install [OpenCode](https://opencode.ai), then run `opencode auth login`.                                                                                  |
-| Antigravity | Install and sign in with Google from UPCode's provider settings.                                                                                         |
+| Antigravity | Install and sign in with Google from UPCode's provider settings.                                                                                          |
 | Pi          | Install [Pi](./providers-pi.md#set-up-pi) with Node.js 22.19 or newer, then run `pi` and `/login`.                                                        |
 | Muse Code   | Install [Muse Code](https://dev.meta.ai/docs/muse-code) on the server, run `muse login`, then enable it in Settings → Providers.                          |
 

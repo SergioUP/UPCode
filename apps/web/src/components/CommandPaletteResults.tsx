@@ -1,7 +1,7 @@
 import { type ResolvedKeybindingsConfig } from "@upcode/contracts";
 import { LegendList, type LegendListRef } from "@legendapp/list/react";
 import { ChevronRightIcon } from "lucide-react";
-import { type RefObject, useCallback, useState } from "react";
+import { memo, type RefObject, useCallback, useState } from "react";
 import { cn } from "~/lib/utils";
 import { shortcutLabelForCommand } from "../keybindings";
 import {
@@ -187,7 +187,7 @@ function DisabledCommandPaletteResultRow(props: {
   );
 }
 
-function CommandPaletteResultRow(props: {
+const CommandPaletteResultRow = memo(function CommandPaletteResultRow(props: {
   index?: number;
   item: CommandPaletteActionItem | CommandPaletteSubmenuItem;
   isActive: boolean;
@@ -244,4 +244,4 @@ function CommandPaletteResultRow(props: {
       ) : null}
     </CommandItem>
   );
-}
+});

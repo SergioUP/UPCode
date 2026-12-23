@@ -103,6 +103,15 @@ const normalizeRemoteBaseUrl = (
   return url;
 };
 
+// Only a Sync route may carry a path through endpoint normalization.
+export function syncBasePath(url: URL): string {
+  return /^\/sync\/[a-f0-9]{64}\/?$/.test(url.pathname) ? url.pathname.replace(/\/?$/, "/") : "/";
+}
+
+export function syncConnectionId(environmentId: string, origin: string) {
+  return `sync:${environmentId}:${origin}`;
+}
+
 const toHttpBaseUrl = (url: URL): string => {
   const next = new URL(url.toString());
   if (next.protocol === "ws:") {
@@ -110,7 +119,7 @@ const toHttpBaseUrl = (url: URL): string => {
   } else if (next.protocol === "wss:") {
     next.protocol = "https:";
   }
-  next.pathname = "/";
+  next.pathname = syncBasePath(url);
   next.search = "";
   next.hash = "";
   return next.toString();
@@ -123,7 +132,8 @@ const toWsBaseUrl = (url: URL): string => {
   } else if (next.protocol === "https:") {
     next.protocol = "wss:";
   }
-  next.pathname = "/";
+  const base = syncBasePath(url);
+  next.pathname = base === "/" ? base : base + "ws";
   next.search = "";
   next.hash = "";
   return next.toString();

@@ -673,7 +673,55 @@ class EnvironmentPullRequestsHttpApi extends HttpApiGroup.make("pullRequests").a
   }).middleware(EnvironmentAuthenticatedAuth),
 ) {}
 
+export const MobileSyncAccess = Schema.Struct({
+  clientId: TrimmedNonEmptyString,
+  clientSecret: TrimmedNonEmptyString,
+});
+
+export const MobileSyncAction = Schema.Union([
+  Schema.Struct({
+    action: Schema.Literal("enroll"),
+    label: Schema.String,
+    origin: Schema.String,
+    linkOrigin: Schema.String,
+  }),
+  Schema.Struct({ action: Schema.Literal("claim"), code: Schema.String }),
+  Schema.Struct({ action: Schema.Literal("cancel"), code: Schema.String }),
+  Schema.Struct({
+    action: Schema.Literal("login"),
+    origin: Schema.String,
+    email: Schema.String,
+    password: Schema.String,
+    access: Schema.optional(MobileSyncAccess),
+  }),
+  Schema.Struct({ action: Schema.Literal("logout") }),
+]);
+
+export const MobileSyncStatus = Schema.Struct({
+  origin: Schema.String,
+  email: Schema.String,
+  state: Schema.Literals(["disabled", "connecting", "online", "expired", "pairing"]),
+  code: Schema.optionalKey(Schema.String),
+  label: Schema.optionalKey(Schema.String),
+  expires: Schema.Number,
+});
+
 class EnvironmentConnectHttpApi extends HttpApiGroup.make("connect")
+  .add(
+    HttpApiEndpoint.get("syncStatus", "/api/sync", {
+      headers: OptionalBearerHeaders,
+      success: MobileSyncStatus,
+      error: EnvironmentHttpCloudErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
+  .add(
+    HttpApiEndpoint.post("syncConfigure", "/api/sync", {
+      headers: OptionalBearerHeaders,
+      payload: MobileSyncAction,
+      success: MobileSyncStatus,
+      error: EnvironmentHttpCloudErrors,
+    }).middleware(EnvironmentAuthenticatedAuth),
+  )
   .add(
     HttpApiEndpoint.post("linkProof", "/api/connect/link-proof", {
       headers: OptionalBearerHeaders,

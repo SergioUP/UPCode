@@ -432,3 +432,19 @@ describe("KeybindingsSettings.logic", () => {
     ).toEqual(["Chat: New Local"]);
   });
 });
+
+it("captures Insert like the other named keys", () => {
+  expect(
+    keybindingFromKeyboardEvent(
+      {
+        key: "Insert",
+        code: "Insert",
+        metaKey: false,
+        ctrlKey: true,
+        altKey: false,
+        shiftKey: false,
+      },
+      "Linux x86_64",
+    ),
+  ).toBe("mod+insert");
+});

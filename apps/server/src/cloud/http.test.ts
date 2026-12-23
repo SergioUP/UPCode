@@ -1,7 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { EnvironmentHttpApi } from "@upcode/contracts";
 import { describe, expect, it } from "@effect/vitest";
-import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Etag from "effect/http/Etag";
 import * as HttpPlatform from "effect/http/HttpPlatform";
@@ -11,26 +10,15 @@ import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as AuthHttp from "../auth/http.ts";
-import * as CloudLink from "./CloudLink.ts";
+import { UpcodeSync } from "./UpcodeSync.ts";
 import * as ConnectHttp from "./http.ts";
 
 class ConnectTestApi extends HttpApi.make("environment").add(EnvironmentHttpApi.groups.connect) {}
 
-// The signed relay routes need no session, so a CloudLink that fails each
-// request shows how the transport answers that failure.
-type HealthFailure = Effect.Error<
-  ReturnType<CloudLink.CloudLink["Service"]["answerHealthRequest"]>
->;
-
-const answerHealthWith = async (failure: HealthFailure) => {
+const requestLegacyRoute = async (path: string) => {
   const layerRoutes = HttpApiBuilder.layer(ConnectTestApi).pipe(
     Layer.provide(ConnectHttp.layer),
-    Layer.provide(
-      Layer.mock(CloudLink.CloudLink)({
-        answerHealthRequest: () => Effect.fail(failure),
-      }),
-    ),
-    // The session-gated routes are declared too; this request never reaches them.
+    Layer.provide(Layer.mock(UpcodeSync)({})),
     Layer.provide(AuthHttp.layerAuthenticatedAuth),
     Layer.provide(Layer.mock(EnvironmentAuth.EnvironmentAuth)({})),
     Layer.provideMerge(
@@ -45,7 +33,7 @@ const answerHealthWith = async (failure: HealthFailure) => {
   });
   try {
     const response = await handler(
-      new Request("http://127.0.0.1/api/upcode-connect/health", {
+      new Request("http://127.0.0.1" + path, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ proof: "proof" }),
@@ -57,42 +45,15 @@ const answerHealthWith = async (failure: HealthFailure) => {
   }
 };
 
-describe("connect routes", () => {
+describe("retired Connect endpoints", () => {
   it.each([
-    {
-      failure: new CloudLink.CloudLinkProofRejectedError({ request: "health" }),
-      status: 401,
-      body: { _tag: "EnvironmentHttpUnauthorizedError", message: "Invalid cloud health request." },
-    },
-    {
-      failure: new CloudLink.CloudLinkProofReplayedError({ request: "health" }),
-      status: 409,
-      body: {
-        _tag: "EnvironmentHttpConflictError",
-        message: "Cloud health request was already consumed.",
-      },
-    },
-    {
-      failure: new CloudLink.CloudLinkInternalError({
-        operation: "answer-health",
-        cause: new Error("disk full"),
-      }),
-      status: 500,
-      body: {
-        _tag: "EnvironmentHttpInternalServerError",
-        message: "Could not answer cloud health request.",
-      },
-    },
-    {
-      failure: new EnvironmentAuth.ServerAuthCloudMintPublicKeyMissingError({}),
-      status: 500,
-      body: {
-        _tag: "EnvironmentHttpInternalServerError",
-        message: "Cloud mint public key is not installed for this environment.",
-      },
-    },
-  ])("answers $failure._tag with HTTP $status", async ({ failure, status, body }) => {
-    const response = await answerHealthWith(failure);
-    expect(response).toEqual({ status, body });
+    "/api/upcode-connect/health",
+    "/api/upcode-connect/mint-credential",
+    "/api/connect/mint-credential",
+  ])("rejects %s without contacting the managed relay", async (path) => {
+    expect(await requestLegacyRoute(path)).toMatchObject({
+      status: 403,
+      body: { _tag: "EnvironmentHttpForbiddenError" },
+    });
   });
 });

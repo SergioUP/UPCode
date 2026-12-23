@@ -17,6 +17,7 @@ release/
 release-mock/
 .upcode
 .upcode/
+AGENTS.md
 .upcode-dev/
 .gradle/
 .idea/

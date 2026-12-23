@@ -27,6 +27,15 @@ describe("webhookAddress", () => {
     expect(result.note).toContain("Only this computer");
   });
 
+  it("does not offer the mobile Sync server as a webhook destination", () => {
+    expect(
+      webhookAddress(endpoint(null), "https://sync.example/sync/" + "a".repeat(64) + "/"),
+    ).toMatchObject({
+      address: path,
+      copyable: false,
+    });
+  });
+
   it("falls back to the path when the address is unknown", () => {
     expect(webhookAddress(endpoint(null), null)).toMatchObject({
       address: path,

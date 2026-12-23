@@ -195,6 +195,50 @@ describe("getChangeRequest", () => {
 });
 
 describe("getDiff reads", () => {
+  it.effect("avoids blob reads only for proven identical renames", () =>
+    Effect.gen(function* () {
+      for (const originalObjectId of ["5a1e", "different", null, ""]) {
+        const reads: string[] = [];
+        const provider = yield* make.pipe(
+          Effect.provide(
+            Layer.mock(AzureDevOpsPullRequestCli.AzureDevOpsPullRequestCli)({
+              getPullRequest: () => Effect.succeed(PULL_REQUEST),
+              listIterations: () => Effect.succeed([ITERATION]),
+              listIterationChanges: () =>
+                Effect.succeed({
+                  changes: [
+                    {
+                      ...change("new.png", "rename-pure"),
+                      oldPath: "old.png",
+                      objectId: "5a1e",
+                      originalObjectId,
+                    },
+                  ],
+                  truncated: false,
+                }),
+              readItemContent: (item) =>
+                Effect.sync(() => {
+                  reads.push(item.path);
+                  return { contents: "", isBinary: true };
+                }),
+            }),
+          ),
+        );
+        const slice = yield* provider.getDiff({
+          cwd: "/w",
+          repository: "acme/web",
+          host: "dev.azure.com",
+          number: 7,
+        });
+        const identical = originalObjectId === "5a1e";
+        expect(reads.length).toBe(identical ? 0 : 2);
+        expect(slice.truncated).toBe(!identical);
+        expect(slice.patch).toContain("rename from old.png\nrename to new.png");
+        expect(slice.patch.includes("Binary files")).toBe(!identical);
+      }
+    }),
+  );
+
   it.effect("holds every reader together to one request's worth of processes", () =>
     Effect.gen(function* () {
       // The fan-out inside a read bounds one Code tab. Two people opening two Azure reviews at

@@ -242,7 +242,7 @@ function IconStat({
         <span className="text-muted-foreground/55 transition-colors group-hover:text-foreground/65">
           {icon}
         </span>
-        <span className="truncate">{label}</span>
+        <span className="min-w-0 break-words">{label}</span>
       </div>
       <div
         className={cn(
@@ -1011,19 +1011,23 @@ export function ResourceTelemetryDiagnostics({
               Sampling every {snapshot ? formatSampleInterval(snapshot.sampleIntervalMs) : "..."}
             </div>
           </div>
-          <div className="grid grid-cols-2 divide-x divide-y divide-border/55 md:grid-cols-3">
+          <div className="grid grid-cols-1 divide-x divide-y divide-border/55 sm:grid-cols-2 lg:grid-cols-3">
             <IconStat
               icon={<CpuIcon className="size-3.5" />}
               label="Current CPU"
               value={allUPCode ? `${allUPCode.currentCpuPercent.toFixed(1)}%` : "..."}
-              detail={allUPCode ? `${formatCpuTime(allUPCode.cpuTimeMs)} observed CPU time` : undefined}
+              detail={
+                allUPCode ? `${formatCpuTime(allUPCode.cpuTimeMs)} observed CPU time` : undefined
+              }
             />
             <IconStat
               icon={<MemoryStickIcon className="size-3.5" />}
               label="Resident memory"
               value={allUPCode ? formatBytes(allUPCode.currentRssBytes) : "..."}
               detail={
-                allUPCode ? `${formatBytes(allUPCode.peakRssBytes)} combined process peaks` : undefined
+                allUPCode
+                  ? `${formatBytes(allUPCode.peakRssBytes)} combined process peaks`
+                  : undefined
               }
             />
             <IconStat
@@ -1031,7 +1035,9 @@ export function ResourceTelemetryDiagnostics({
               label="Process count"
               value={allUPCode ? String(allUPCode.processCount) : "..."}
               detail={
-                allUPCode ? `${allUPCode.processStarts} starts · ${allUPCode.processExits} exits` : undefined
+                allUPCode
+                  ? `${allUPCode.processStarts} starts · ${allUPCode.processExits} exits`
+                  : undefined
               }
             />
             <IconStat
@@ -1283,8 +1289,8 @@ export function ResourceTelemetryDiagnostics({
         <div className="overflow-hidden rounded-2xl border border-border/70 bg-card shadow-xs/5">
           <div className="bg-muted/15 px-4 py-3 text-2xs leading-relaxed text-muted-foreground sm:px-5">
             Native counters identify which process is reading or writing. These application-level
-            counters identify known UPCode operations so process spikes can be correlated with specific
-            persistence and logging paths.
+            counters identify known UPCode operations so process spikes can be correlated with
+            specific persistence and logging paths.
           </div>
           <AttributionTable entries={snapshot?.attribution.entries ?? []} />
         </div>

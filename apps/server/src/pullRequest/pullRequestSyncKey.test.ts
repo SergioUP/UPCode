@@ -29,6 +29,14 @@ describe("pullRequestSyncKey", () => {
     ).toEqual(expected);
     expect(pullRequestSyncKey({ ...reference, repository: "other" }, identity)).toBeNull();
     expect(pullRequestSyncKey({ ...reference, host: "unrelated.test" }, identity)).toBeNull();
+    expect(pullRequestSyncKey({ ...reference, host: "dev.azure.com" }, identity)).toEqual(expected);
+    expect(pullRequestSyncKey({ ...reference, host: "ORG.visualstudio.com" }, identity)).toEqual(
+      expected,
+    );
+    expect(
+      pullRequestSyncKey({ ...reference, host: "other.visualstudio.com" }, identity),
+    ).toBeNull();
+    expect(pullRequestSyncKey({ ...reference, host: "dev.azure.com/other" }, identity)).toBeNull();
   });
   it("normalizes complete hosted aliases without requiring a checkout", () => {
     expect(

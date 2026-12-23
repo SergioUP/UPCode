@@ -31,7 +31,10 @@ export function resolveSettledThreadTimestamp(thread: SettledThreadTimestampInpu
   if (thread.settledAt != null && toSortableTimestamp(thread.settledAt) !== null) {
     return thread.settledAt;
   }
+  return resolveThreadActivityTimestamp(thread);
+}
 
+function resolveThreadActivityTimestamp(thread: SettledThreadTimestampInput): string | null {
   let latest: string | null = null;
   let latestMs = Number.NEGATIVE_INFINITY;
   for (const candidate of [
@@ -58,7 +61,9 @@ export function sortSettledThreads<T extends SettledThreadTimestampInput & { rea
 ): T[] {
   return threads
     .map((thread) => {
-      const timestamp = resolveSettledThreadTimestamp(thread);
+      const settled = toSortableTimestamp(thread.settledAt ?? undefined);
+      if (settled !== null) return { thread, timestampMs: settled };
+      const timestamp = resolveThreadActivityTimestamp(thread);
       return { thread, timestampMs: timestamp === null ? 0 : Date.parse(timestamp) };
     })
     .sort(

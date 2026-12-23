@@ -1,3 +1,15 @@
+diff --git a/layout-registry.metro.config.js b/layout-registry.metro.config.js
+--- a/layout-registry.metro.config.js
++++ b/layout-registry.metro.config.js
+@@ -10,7 +10,7 @@
+ config.resolver = {
+   ...config.resolver,
+   resolveRequest(context, moduleName, platform) {
+-    if (fileSpecifierRe.test(moduleName)) {
++    if (path.isAbsolute(moduleName) || fileSpecifierRe.test(moduleName)) {
+       return baseResolveRequest(context, moduleName, platform);
+     }
+     if (moduleName === 'expo-widgets') {
 diff --git a/build/Widgets.types.d.ts b/build/Widgets.types.d.ts
 index c9f4dfe1f10a3a65ab72bd7e639f6f6d148e5f95..dc0792e1cd7b6762394de5e3fefa0863a253f70c 100644
 --- a/build/Widgets.types.d.ts

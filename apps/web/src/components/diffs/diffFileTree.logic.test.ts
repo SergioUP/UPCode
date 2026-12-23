@@ -115,3 +115,13 @@ describe("buildDiffFileTreeUpdates", () => {
     expect(buildDiffFileTreeUpdates(["src/a.ts"], ["src/a.ts"])).toEqual([]);
   });
 });
+
+describe("collectDirectoryPaths", () => {
+  it("lists each parent directory once, in first-seen order", () => {
+    expect(collectDirectoryPaths(["README.md", "src/lib/a.ts", "src/b.ts", "docs/x.md"])).toEqual([
+      "src/",
+      "src/lib/",
+      "docs/",
+    ]);
+  });
+});

@@ -210,9 +210,3 @@ export function makeCloudCliOAuthConfig({
 }
 
 export const cloudCliOAuthConfig = makeCloudCliOAuthConfig();
-
-export const hasCloudPublicConfig = Boolean(
-  (normalizeSecureRelayUrl(process.env.UPCODE_RELAY_URL ?? "") ?? buildTimeRelayUrl) &&
-  (process.env.UPCODE_CLERK_PUBLISHABLE_KEY?.trim() || buildTimeClerkPublishableKey) &&
-  (process.env.UPCODE_CLERK_CLI_OAUTH_CLIENT_ID?.trim() || buildTimeClerkCliOAuthClientId),
-);

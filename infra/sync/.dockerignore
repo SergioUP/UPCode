@@ -1,0 +1,8 @@
+*
+!service
+service/*
+!service/package.json
+!service/package-lock.json
+!service/account.mjs
+!service/server.mjs
+!service/enrollment.mjs

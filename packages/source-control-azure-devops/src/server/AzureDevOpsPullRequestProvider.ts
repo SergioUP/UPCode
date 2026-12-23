@@ -507,11 +507,27 @@ export const make = Effect.gen(function* () {
           const batch = changes.slice(index, index + batchWidth());
           const read = yield* Effect.forEach(
             batch,
-            (change) =>
+            (change) => {
+              // Equal blob IDs make even a binary rename complete without fetching either side.
+              if (
+                change.changeKind === "rename-pure" &&
+                change.originalObjectId &&
+                change.originalObjectId === change.objectId
+              ) {
+                return Effect.succeed({
+                  change,
+                  texts: { oldContents: "", newContents: "", binary: false },
+                });
+              }
               // A pair Azure refuses is one file rather than the whole slice: an oversize blob or
               // a path `az` will not carry through leaves that file listed without its hunks, and
               // everything around it still renders.
-              readTexts({ cwd: input.cwd, location: scope.location, iteration, change }).pipe(
+              return readTexts({
+                cwd: input.cwd,
+                location: scope.location,
+                iteration,
+                change,
+              }).pipe(
                 // Only what is this one file's problem. A signed-out CLI, a rate limit or no `az`
                 // at all is the read failing rather than the file, and belongs to the caller,
                 // which pauses the host rather than showing every file as unreadable.
@@ -521,7 +537,8 @@ export const make = Effect.gen(function* () {
                   AzureDevOpsPullRequestReadError: () => Effect.succeed(null),
                 }),
                 Effect.map((texts) => ({ change, texts })),
-              ),
+              );
+            },
             { concurrency: DIFF_FILE_CONCURRENCY },
           );
           for (const { change, texts } of read) {

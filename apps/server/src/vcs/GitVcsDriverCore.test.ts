@@ -150,6 +150,46 @@ const initRepoWithCommit = (
     return { initialBranch };
   });
 
+it.effect("branch refresh checks for local edits without relying on the Git index caches", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const calls: string[][] = [];
+      const spawner = ChildProcessSpawner.make((command) =>
+        Effect.sync(() => {
+          if (!ChildProcess.isStandardCommand(command))
+            throw new Error("Expected one Git command.");
+          const args = command.args.map(String);
+          calls.push(args);
+          return makeSuccessfulHandle(
+            args.includes("status") ? "?? local.txt\n" : "a".repeat(40) + "\n",
+          );
+        }),
+      );
+      const driver = yield* makeGitVcsDriverCore().pipe(
+        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+      );
+      const result = yield* driver.refreshCheckedOutBranch({
+        cwd: process.cwd(),
+        targetCommit: "b".repeat(40),
+      });
+      assert.isFalse(result.moved);
+      assert.deepEqual(
+        calls.filter((args) => args.includes("status")),
+        [
+          [
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            "core.untrackedCache=false",
+            "status",
+            "--porcelain",
+          ],
+        ],
+      );
+    }),
+  ).pipe(Effect.provide(layerServerConfig.pipe(Layer.provideMerge(NodeServices.layer)))),
+);
+
 it.effect("bounds Git bursts across drivers without timing out queued commands", () =>
   Effect.gen(function* () {
     const gate = yield* Deferred.make<void>();

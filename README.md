@@ -27,6 +27,7 @@ No es un orquestador de flotas de agentes ni un tablero para cincuenta sesiones.
 - [🔷 Compatibilidad con Azure DevOps](#compatibilidad-con-azure-devops)
 - [🔀 Pull requests](#pull-requests)
 - [🤖 Agentes de IA](#agentes-de-ia)
+- [📱 UPCode Sync y app móvil](#upcode-sync-y-app-móvil)
 - [📸 Capturas](#capturas)
 - [📦 Instalación](#instalación)
 - [🚀 Primeros pasos](#primeros-pasos)
@@ -102,10 +103,29 @@ UPCode no trae modelos: **usa las suscripciones que ya tienes**. Hereda de UPCod
 - Uso y consumo por proveedor en la sección **Usage**.
 - Acceso remoto al servidor desde otro dispositivo (heredado de UPCode; ver [`docs/`](./docs)).
 
+## UPCode Sync y app móvil
+
+Con una sola cuenta puedes trabajar desde Android en varios ordenadores. Cada equipo ejecuta sus agentes y conserva sus proyectos, archivos e hilos. Déjalo encendido y con UPCode en marcha mientras lo uses desde el móvil.
+
+1. Abre **Settings → UPCode Sync** en el móvil e inicia sesión con la cuenta de tu servidor. Si usa Cloudflare Access, importa el perfil asignado al móvil o introduce sus dos credenciales.
+2. En cada ordenador abre **Ajustes → UPCode Sync**, dale un nombre reconocible y elige **Vincular con el móvil**. Mantén abierta la pantalla.
+3. En el móvil elige **Añadir equipo**. Escanea el QR o escribe los ocho caracteres. Comprueba el nombre y el código en ambas pantallas antes de aprobar. Caduca en cinco minutos.
+4. En **Chats**, elige el ordenador antes de abrir un hilo o crear uno en un proyecto. Usa **Cambiar equipo** para trabajar en otro. Para retirar un equipo vinculado, ve a **Añadir equipo → Desvincular**.
+
+El alta por QR requiere indicar en el ordenador el origen HTTPS de Sync y el dominio de vinculación de tu instalación. Si no tienes ese segundo dominio, elige **Iniciar sesión o usar otro servidor** e introduce su dirección HTTPS y tu cuenta en cada equipo. Las conexiones directas por LAN siguen disponibles.
+
+- [Compilar el APK autónomo o el cliente de desarrollo](mobile/README.md)
+- [Instalar el servicio móvil autónomo con Docker](infra/sync/README.md)
+- [Acceso remoto y conexiones directas](docs/user/remote-access.md)
+- [Despliegue compartido con PostgreSQL, copias y recuperación](docs/operations/upcode-sync.md)
+
 ## Capturas
 
-> Hueco reservado para las capturas reales: sección **DevOps**, panel de **Work item** de un hilo y detalle de **Pull request**.
-> Si las añades, cuidado con los datos: **este repositorio es público**. Nada de nombres de clientes, títulos de tareas reales ni organización visible sin difuminar.
+En Android puedes elegir un tema en **Settings → Appearance → Themes**. Compara el contraste del texto y el fondo de los ajustes con cada opción.
+
+| One Dark                                                             | Shinobi                                                            | REMI                                                         |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------ |
+| ![Ajustes de Android con One Dark](docs/readme/android-one-dark.png) | ![Ajustes de Android con Shinobi](docs/readme/android-shinobi.png) | ![Ajustes de Android con REMI](docs/readme/android-remi.png) |
 
 ## Instalación
 
@@ -126,14 +146,15 @@ UPCode no trae modelos: **usa las suscripciones que ya tienes**. Hereda de UPCod
 
 ## Configuración
 
-| Ajuste                    | Para qué                                                                 |
-| ------------------------- | ------------------------------------------------------------------------ |
-| **Source control**        | Organización de Azure DevOps + PAT. También credenciales de otros hosts  |
-| **Providers**             | Agentes de IA, cuentas y modelos por defecto                             |
-| **Projects**              | Carpetas de trabajo, ramas, scripts del proyecto                         |
-| **Integrations**          | Navegador embebido y dispositivos                                        |
-| **About**                 | Versión, canal de actualizaciones (Latest/Nightly) y comprobación manual |
-| **Storage / Diagnostics** | Dónde vive el estado y qué está pasando por debajo                       |
+| Ajuste                    | Para qué                                                                    |
+| ------------------------- | --------------------------------------------------------------------------- |
+| **UPCode Sync**           | Vincular este equipo al móvil o configurar una cuenta y un servidor propios |
+| **Source control**        | Organización de Azure DevOps + PAT. También credenciales de otros hosts     |
+| **Providers**             | Agentes de IA, cuentas y modelos por defecto                                |
+| **Projects**              | Carpetas de trabajo, ramas, scripts del proyecto                            |
+| **Integrations**          | Navegador embebido y dispositivos                                           |
+| **About**                 | Versión, canal de actualizaciones (Latest/Nightly) y comprobación manual    |
+| **Storage / Diagnostics** | Dónde vive el estado y qué está pasando por debajo                          |
 
 ## Solución de problemas
 
@@ -166,6 +187,8 @@ Estructura, en corto:
 | --------------------------- | ------------------------------------------------------------------------------- |
 | `apps/server`               | Servidor WebSocket, orquestación de turnos, agentes y checkpoints               |
 | `apps/web`                  | Interfaz (React + Vite). Es la que usa el escritorio                            |
+| `mobile`                    | Cliente móvil de UPCode, integración con Expo y herramientas de compilación     |
+| `infra/sync`                | Servicio de cuenta, vinculación y acceso remoto con Docker Compose              |
 | `apps/desktop`              | Electron: ventana, actualizador, integración con el sistema                     |
 | `packages/contracts`        | Esquemas que cruzan el cable (RPC, ajustes, Azure DevOps)                       |
 | `packages/source-control-*` | Adaptadores por host: Azure DevOps, GitHub, GitLab, Bitbucket, Forgejo, Gitcafe |
@@ -184,12 +207,13 @@ El workflow **UPCode Windows release** (`.github/workflows/upcode-windows-releas
 - En Windows, `%USERPROFILE%\.upcode\userdata` contiene la base local `statev2.sqlite`, los ajustes, los secretos del servidor local y los logs.
 - El PAT y las credenciales se guardan en `secrets/`, en ficheros del usuario fuera del repositorio. No van cifrados con la clave del sistema: trata esa carpeta como tratarías un `.env`.
 - Los agentes corren como subprocesos con tus credenciales de proveedor, igual que si los lanzaras a mano.
-- La app usa la red para proveedores, integraciones y actualizaciones. [UPCode Sync](docs/upcode-sync/first-release.md) es experimental y está desactivado por defecto. Si lo configuras y activas, el servidor elegido recibirá títulos y mensajes de los proyectos autorizados, incluidos los futuros. Usa solo datos de prueba. Las credenciales de Sync se guardan en el llavero del sistema.
+- La app usa la red para proveedores, integraciones y actualizaciones. Al usar **acceso móvil**, el servidor de Sync y Cloudflare pueden ver el tráfico. El móvil guarda su sesión y las credenciales de Access en SecureStore. Protege también el archivo de importación original, que contiene el secreto en texto plano.
+- La [réplica experimental entre escritorios](docs/upcode-sync/first-release.md) se activa por separado en Conexiones. Si la habilitas, envía al servidor títulos y mensajes de los proyectos autorizados, incluidos los futuros. Úsala solo con datos de prueba.
 
 ## Límites conocidos y lo que viene
 
 - 🛍️ **Herramientas de Shopify** (perfil del proyecto, diff de esquemas, tabla de mapping, simulación sin llamar a Shopify): diseñadas, **no implementadas**. Hoy el trabajo de integración se hace con el agente y el repositorio.
-- 📱 **La app móvil** sigue con la marca de UPCode y no tiene las vistas de Azure DevOps.
+- 📱 **La app móvil** requiere conexión al equipo para consultar sus hilos. Esta rama ofrece una compilación de desarrollo y carece de vistas de Azure DevOps en el móvil.
 - 🧹 **Caché del actualizador compartida** con UPCode (`upcode-updater`): inofensivo, pero conviene separarla.
 - 🗣️ Parte del texto de la interfaz sigue en inglés: es un fork y se traduce a medida que se toca.
 

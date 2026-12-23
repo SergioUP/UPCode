@@ -48,7 +48,7 @@ it.effect("backs off repeated rate limits until a successful request", () =>
     });
     assert.equal(
       firstPause.detail,
-      "github requests to github.com are paused until the rate limit resets.",
+      "github requests to github.com are paused due to a rate limit. Retry at 1970-01-01T00:00:30.000Z.",
     );
     assert.equal(firstPause.message, firstPause.detail);
 
@@ -93,7 +93,12 @@ it.effect("lets an interactive request through without clearing an active pause"
     yield* limits.recordSuccess({ ...github, lease: interactiveLease });
 
     assert.equal(interactiveLease, 1);
-    assert.equal((yield* Effect.flip(limits.check(github))).retryAt, 121_000);
+    const paused = yield* Effect.flip(limits.check(github));
+    assert.equal(paused.retryAt, 121_000);
+    assert.equal(
+      paused.detail,
+      "github requests to github.com are paused due to a rate limit. Retry at 1970-01-01T00:02:01.000Z.",
+    );
 
     yield* limits.recordRateLimit({ ...github, lease: interactiveLease, retryAt: 61_000 });
     assert.equal((yield* Effect.flip(limits.check(github))).retryAt, 121_000);

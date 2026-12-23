@@ -12,17 +12,12 @@ browser.
 
 You can add more computers before continuing:
 
-- **UPCode Connect** connects computers that are signed in to your account.
-  [Install the CLI](./install.md#command-line) and run `upcode connect` on each
-  computer you want to add, then start UPCode or run `upcode serve` so the
-  computer stays available.
 - **Add a computer** connects directly to a server on your network or tailnet.
   Start the server with `upcode serve`, then run `upcode pair --tailscale` and paste
   the pairing link. You can also run `upcode serve --host <address>` and use
   `upcode pair` when the server is already reachable on your network.
 
-Saved computers and computers discovered through UPCode Connect are selected by
-default. Uncheck any you do not want to set up; this does not disconnect them.
+Saved computers are selected by default. Uncheck any you do not want to set up; this does not disconnect them.
 Continue when your selected computers are connected. Setup checks
 agents across the selected computers, then offers project import grouped by computer.
 

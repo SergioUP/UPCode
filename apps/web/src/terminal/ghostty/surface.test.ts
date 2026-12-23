@@ -636,6 +636,78 @@ describe("GhosttyTerminalSurface visibility", () => {
     expect(surface.getSelectionPosition()?.end.y).toBe(39);
   });
 
+  it("reports browser Back and Forward as side buttons rather than scrolls", async () => {
+    const harness = createHarness();
+    const surface = await harness.create();
+    surface.write("\x1b[?1000h\x1b[?1006h");
+    harness.flushFrame();
+    harness.pointer("pointerdown", 5, 8, {}, 3);
+    harness.pointer("pointerup", 5, 0, {}, 3);
+    harness.pointer("pointerdown", 5, 16, {}, 4);
+    harness.pointer("pointerup", 5, 0, {}, 4);
+    expect(harness.onData.mock.calls).toEqual([
+      ["\x1b[<128;1;1M"],
+      ["\x1b[<128;1;1m"],
+      ["\x1b[<129;1;1M"],
+      ["\x1b[<129;1;1m"],
+    ]);
+  });
+
+  it("keeps the selection drag local after releasing Shift in DEC 1003 mode", async () => {
+    const harness = createHarness();
+    const surface = await harness.create();
+    surface.write("\x1b[?1003h\x1b[?1006hhello world");
+    harness.flushFrame();
+    harness.pointer("pointerdown", 5, 1, true);
+    harness.pointer("pointermove", 37, 1, false);
+    harness.pointer("pointerup", 37, 0, false);
+    expect(harness.onData).not.toHaveBeenCalled();
+    expect(surface.getSelection()).toBe("hello");
+  });
+
+  it("delivers a Windows Ctrl+V exactly once when the native paste beats the clipboard", async () => {
+    const harness = createHarness();
+    const read = Promise.resolve("echo hello");
+    const readText = vi.fn(() => read);
+    vi.stubGlobal("navigator", { platform: "Win32", clipboard: { readText } });
+    const surface = await harness.create({ beforeKey: () => true });
+    key(surface, "v", "KeyV", { ctrlKey: true });
+    surface.input.dispatchEvent(
+      Object.assign(new Event("paste", { cancelable: true }), {
+        clipboardData: { getData: () => "echo hello" },
+      }),
+    );
+    await read;
+    expect(readText).toHaveBeenCalledOnce();
+    expect(harness.onData.mock.calls).toEqual([["echo hello"]]);
+  });
+
+  it.each(["blur", "hide", "Ctrl+C", "Ctrl+D"])(
+    "discards a delayed clipboard read after %s",
+    async (action) => {
+      const harness = createHarness();
+      vi.stubGlobal("navigator", { platform: "Win32" });
+      const surface = await harness.create({ beforeKey: () => true });
+      let finishRead!: (value: string) => void;
+      const pending = new Promise<string>((resolve) => {
+        finishRead = resolve;
+      });
+      const paste = surface.pasteFromClipboard(() => pending);
+      if (action === "blur") surface.input.dispatchEvent(new Event("blur"));
+      else if (action === "hide") surface.setVisible(false);
+      else
+        key(surface, action === "Ctrl+C" ? "c" : "d", action === "Ctrl+C" ? "KeyC" : "KeyD", {
+          ctrlKey: true,
+        });
+      finishRead("stale");
+      await paste;
+      surface.setVisible(true);
+      await surface.pasteFromClipboard(async () => "fresh");
+      const control = action === "Ctrl+C" ? "\x03" : action === "Ctrl+D" ? "\x04" : null;
+      expect(harness.onData.mock.calls).toEqual(control ? [[control], ["fresh"]] : [["fresh"]]);
+    },
+  );
+
   it("pastes the terminal selection, and only that, on a Linux middle click", async () => {
     const harness = createHarness();
     const readText = vi.fn(async () => "clipboard text");
@@ -985,7 +1057,9 @@ describe("terminalLinkAtPositionWithRange", () => {
       isWrapContinuation: false,
       wrapsToNext: false,
     };
-    expect(terminalLinkAtPositionWithRange([unwrittenTail], 0, 8)?.text).toBe("https://upcode.codes");
+    expect(terminalLinkAtPositionWithRange([unwrittenTail], 0, 8)?.text).toBe(
+      "https://upcode.codes",
+    );
   });
 });
 
@@ -1118,7 +1192,22 @@ describe("isTerminalPasteShortcut", () => {
     expect(isTerminalPasteShortcut(event({ ctrlKey: true }), "MacIntel")).toBe(false);
   });
 
-  it("preserves Ctrl+V and uses Ctrl+Shift+V elsewhere", () => {
+  it("keeps modified clipboard chords available to terminal programs", () => {
+    expect(isTerminalPasteShortcut(event({ ctrlKey: true }), "Win32")).toBe(true);
+    expect(isTerminalPasteShortcut(event({ ctrlKey: true, shiftKey: true }), "Win32")).toBe(true);
+    expect(isTerminalPasteShortcut(event({ ctrlKey: true, altKey: true }), "Win32")).toBe(false);
+    expect(isTerminalCopyShortcut(event({ key: "c", ctrlKey: true, altKey: true }), "Win32")).toBe(
+      false,
+    );
+    expect(
+      isTerminalPasteShortcut(event({ ctrlKey: true, shiftKey: true, altKey: true }), "Linux"),
+    ).toBe(false);
+    expect(
+      isTerminalPasteShortcut(event({ key: "Insert", altKey: true, shiftKey: true }), "Linux"),
+    ).toBe(false);
+  });
+
+  it("preserves Ctrl+V and uses Ctrl+Shift+V on Linux", () => {
     expect(isTerminalPasteShortcut(event({ ctrlKey: true }), "Linux x86_64")).toBe(false);
     expect(isTerminalPasteShortcut(event({ ctrlKey: true, shiftKey: true }), "Linux x86_64")).toBe(
       true,
@@ -1193,7 +1282,7 @@ describe("application mouse reporting", () => {
   });
 
   it("maps browser buttons to Ghostty's button enum", () => {
-    expect([0, 1, 2, 3, 4, 5].map(ghosttyMouseButton)).toEqual([1, 3, 2, 4, 5, null]);
+    expect([0, 1, 2, 3, 4, 5].map(ghosttyMouseButton)).toEqual([1, 3, 2, 8, 9, null]);
   });
 
   it("drops repeated motion reports until another mouse action resets the cell", () => {

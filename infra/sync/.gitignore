@@ -1,0 +1,7 @@
+.env*
+*.sqlite*
+node_modules/
+*.secret
+profiles.json
+device-profiles*.json
+*.dump

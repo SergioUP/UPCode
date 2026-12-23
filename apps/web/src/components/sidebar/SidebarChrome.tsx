@@ -374,7 +374,11 @@ export const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   );
 });
 
-export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
+export const SidebarChromeFooter = memo(function SidebarChromeFooter({
+  isElectron,
+}: {
+  isElectron: boolean;
+}) {
   const navigate = useNavigate();
   const { isMobile, setOpenMobile } = useSidebar();
   const intelligenceActive = useLocation({
@@ -389,7 +393,7 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
       <SidebarThreadUndoNotice />
       <SidebarProviderUpdatePill />
       <SidebarUpdateArchitectureWarning />
-      <div className="flex flex-col gap-1">
+      <div className={cn("flex flex-col gap-1", isElectron && "drag-region")}>
         <SidebarMenu aria-label="Intelligence" className="flex-row items-center">
           <SidebarUtilityItem
             icon={<RadarIcon />}

@@ -20,6 +20,7 @@ import {
   PanelsTopLeftIcon,
   KeyboardIcon,
   Link2Icon,
+  RefreshCwIcon,
   PaletteIcon,
   SearchIcon,
   Settings2Icon,
@@ -90,6 +91,7 @@ const SETTINGS_SECTION_ICONS: Readonly<
   "/settings/source-control": GitBranchIcon,
   "/settings/storage": HardDriveIcon,
   "/settings/connections": Link2Icon,
+  "/settings/sync": RefreshCwIcon,
   "/settings/archived": ArchiveIcon,
 };
 

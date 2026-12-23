@@ -3,32 +3,29 @@
 Connect a phone, browser, or another desktop app to UPCode running on a different
 machine. That machine must stay running and reachable while you work.
 
-## UPCode Connect
+## UPCode Sync
 
-UPCode Connect makes an environment available to your other devices without setting
-up router forwarding. In the desktop app on the host, open **Settings →
-Connections**, sign in, and enable **UPCode Connect** for that environment.
+On a signed-in phone, open **Settings → UPCode Sync → Añadir equipo**. On the
+computer, open **Settings → UPCode Sync**, name it and choose **Vincular con el
+móvil**. Leave that page open. Scan the QR code or type the eight characters
+on your phone. Check that the name and code match the computer in front of you
+before approving. The request expires after five minutes.
 
-For a command-line host, run:
+On Android, choose a computer in Chats to see its projects and threads.
+Use **Cambiar equipo** to switch. Keep UPCode running on the computer.
+**Actualizar equipos** refreshes the list. To revoke a linked computer, open
+**Añadir equipo** and choose **Desvincular**. Direct LAN connections stay separate.
 
-```bash
-upcode connect
-```
+For the first phone, sign in with the private account and its Cloudflare Access
+profile if required. For QR enrollment, enter the same HTTPS Sync address on the
+computer and specify the separate enrollment host configured for your installation.
+If [your server](../../infra/sync/README.md) has no enrollment host, open **Iniciar sesión o usar
+otro servidor** and use its HTTPS address, email and password. When the domain
+uses Cloudflare Access, use a separate service token on each device.
 
-Follow the sign-in instructions. Setup offers a
-[background service](./background-service.md); if you decline it, start the
-server with `upcode serve`. Saving your sign-in alone does not make the machine
-reachable.
-
-On your other device, sign in to the same UPCode Connect account and choose the
-environment. Over SSH, the CLI prints a browser link and a short code. Open the
-link on any device, confirm the code matches, and approve. The CLI continues on
-its own, so you do not need to forward an OAuth callback port.
-
-UPCode Connect renews access credentials when needed without disconnecting a healthy
-connection. Pull request diffs and provider settings keep working after the
-previous credential expires. A failed renewal affects that request; it does not
-disconnect an otherwise healthy conversation.
+Only use a service you trust. Your Sync account can operate agents, edit files
+and run terminal commands on linked computers. Projects and conversations stay
+on their host computers.
 
 ## Pair over a LAN or private network
 
@@ -65,22 +62,18 @@ another link to share.
 ### Reach one machine several ways
 
 A machine can have more than one route: LAN, Tailscale, another VPN, a public
-URL, SSH, or UPCode Connect. Tailscale shares its `100.64.0.0/10` address range with
+URL, SSH, or UPCode Sync on mobile. Tailscale shares its `100.64.0.0/10` address range with
 other VPNs such as Cloudflare WARP, so an address in that range shows as VPN
 unless the machine confirms it is on Tailscale. To add a route, choose **Add
-route** in the machine's route list, or next to it in the UPCode Connect list.
+route** in the machine's route list. Add Sync through **Settings → UPCode Sync**.
 Pairing the same machine again over another address also adds a route instead
 of a second machine. A new route is placed by speed, in that order, and you can
 reorder routes at any time.
 
-While connected through UPCode Connect or a paired address, UPCode also learns the
-machine's current LAN and Tailscale addresses and adds them as routes, so
-pairing once through UPCode Connect is enough to use the LAN at home. When the
-machine's LAN address changes, for example after it joins another Wi-Fi network,
-the learned route follows it. The machine must allow network access for its LAN
-address to be learned. You can reorder a learned route, but not remove it; it
-goes away with the route it was learned through, or when the machine stops
-reporting that address.
+A direct pairing can learn the machine's LAN and Tailscale addresses when it
+allows network access. The learned routes follow changes to those addresses.
+Sync keeps its credentials on your private server. Pair separately over LAN
+or Tailscale if you want to connect directly on those networks.
 
 UPCode connects over the first route that answers. Away from home, a LAN
 address that does not answer is checked briefly and skipped. It is only tried
@@ -91,14 +84,14 @@ return to the app, and every minute, and moves back as soon as one works.
 On web and desktop, select the route count under the machine's name in
 **Settings → Connections** to see its routes. Drag a route to change the order,
 or remove it. On mobile, open the machine under **Settings → Environments** and
-choose **Edit**. Signing out of UPCode Connect removes only that route; a machine
+choose **Edit**. Signing out of UPCode Sync removes only that route; a machine
 you can still reach another way stays saved.
 
 Open **Permissions** next to **Routes** in web or desktop, or **Your permissions**
 in the mobile route details, to see what your current connection can do on that
 environment. For a remote environment, this is in its route details. Permissions
 shown there apply only to the route marked **In use**; other routes are not
-checked. Direct pairing and UPCode Connect have separate sessions and may grant
+checked. Direct pairing and UPCode Sync have separate sessions and may grant
 different permissions.
 
 ### Balance new threads across machines
@@ -287,52 +280,17 @@ a client's permissions.
 local changes. Add `filesystem:write` to allow editing files or saving plans to
 the workspace. These scopes control direct file access from the client.
 
-To remove an environment from UPCode Connect, open your account menu's **UPCode Connect**
-page, or **Settings → UPCode Connect** on mobile, and choose **Deregister**. This
-revokes its cloud access and frees its host space even when the environment is
-offline or has been wiped. Removing an environment from a device's connection
-settings only forgets it on that device; it stays registered to your account.
+## UPCode Sync troubleshooting
 
-When idle tunnel cleanup is enabled, UPCode Connect removes a linked environment's
-tunnel after it stays offline for several minutes. The environment stays linked
-and keeps the same address. When the host starts again or wakes, UPCode Connect
-creates a replacement tunnel on its own. You do not need to pair again. Cleanup
-usually runs five to ten minutes after the tunnel goes down.
+If a computer is missing, check that UPCode is running and **Settings → UPCode
+Sync** shows it as connected to the same server as your phone. On your phone,
+choose **Actualizar equipos**. Try opening a thread with Wi-Fi off to check
+the Sync route independently of your LAN connection.
 
-UPCode Connect also removes the tunnel of an environment running an older version of
-UPCode once it has been offline for seven days. That environment shows a message
-asking you to update. Start UPCode on that computer and update it to the latest
-version; it reconnects at the same address without pairing again.
-
-On a command-line host, `upcode connect unlink` disables exposure while retaining
-your login; `upcode connect logout` also clears that login. Background-service
-[removal](./background-service.md#manage-the-service) is separate.
-
-Treat pairing URLs and authorization codes as passwords. Do not include them in
-screenshots, logs, or bug reports.
-
-## UPCode Connect troubleshooting
-
-Run `upcode connect status` on the host to inspect saved authorization and link
-configuration. It is not a live reachability check. If the environment appears
-offline, run `upcode service status` and read the displayed log. If it disappears
-when SSH closes, see [background-service troubleshooting](./background-service.md#troubleshooting).
-
-| Error                                                     | Recovery                                                                                                                                    |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `environment_link_limit_exceeded` or managed tunnel limit | Deregister an unused environment, then restart UPCode on the host.                                                                         |
-| `auth_invalid` or `invalid_bearer`                        | Run `upcode connect login`. If credentials were revoked, run `upcode connect logout`, then `upcode connect` again. Restart the server after signing in. |
-| Expired or invalid link proof                             | Check the host's date and time, update UPCode, then restart it.                                                                            |
-| HTTP 403 without a recognized error                       | Check relay access, proxies, and firewall rules. Keep any Cloudflare Ray ID for a bug report.                                               |
-| HTTP 408, 429, or 5xx                                     | Check network and relay availability. Startup retries temporary failures for up to ten minutes.                                             |
-
-After fixing a permanent rejection, restart the host's server. On Linux, use
-`systemctl --user restart upcode.service` for the background service. For a
-foreground server, stop it and run `upcode serve` again with your usual options.
-Include the diagnostic message and trace ID when reporting a persistent failure.
-
-For a connection that still fails after linking, check the date and time on both
-devices. For server version warnings, follow [Updating UPCode](./updating.md).
+To stop sharing a computer, disconnect it in its Sync settings. Reconnecting
+the same computer can restore access to phones still signed in. If you lose
+a phone, revoke its client session on each computer and follow the
+[private server guide](../../infra/sync/README.md) to reset the account.
 
 ## Using the Desktop App as a Remote Only
 
@@ -340,7 +298,7 @@ If a computer should only drive work running elsewhere, turn off its local envir
 desktop app, open **Settings → Connections** and switch off **Local
 environment**. UPCode restarts without a local server: no local agents or terminals run, WSL
 backends stay off, and other devices can no longer connect to this computer. Your projects,
-history, and saved connections are kept, and you keep working through pairing, UPCode Connect, or SSH.
+history, and saved connections are kept, and you keep working through direct pairing or SSH.
 
 Switch **Local environment** back on in the same place to restart with your previous local
 settings.

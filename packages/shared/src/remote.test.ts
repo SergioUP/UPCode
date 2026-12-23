@@ -9,6 +9,21 @@ import {
 } from "./remote.ts";
 
 describe("remote", () => {
+  it("preserves only the private Sync route when resolving a pairing URL", () => {
+    const path = "/sync/" + "a".repeat(64) + "/";
+    expect(
+      resolveRemotePairingTarget({ pairingUrl: "https://example.test" + path + "#token=once" }),
+    ).toEqual({
+      credential: "once",
+      httpBaseUrl: "https://example.test" + path,
+      wsBaseUrl: "wss://example.test" + path + "ws",
+    });
+    expect(
+      resolveRemotePairingTarget({ pairingUrl: "https://example.test/sync/invalid/#token=once" })
+        .httpBaseUrl,
+    ).toBe("https://example.test/");
+  });
+
   it("derives backend urls and token from a pairing url", () => {
     expect(
       resolveRemotePairingTarget({
@@ -88,7 +103,8 @@ describe("remote", () => {
   it("normalizes a protocol-relative host from a hosted pairing link", () => {
     expect(
       resolveRemotePairingTarget({
-        pairingUrl: "https://app.upcode.codes/pair?host=%2F%2Fremote.example.com#token=pairing-token",
+        pairingUrl:
+          "https://app.upcode.codes/pair?host=%2F%2Fremote.example.com#token=pairing-token",
       }),
     ).toEqual({
       credential: "pairing-token",

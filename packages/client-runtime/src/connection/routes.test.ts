@@ -89,6 +89,21 @@ describe("learned routes", () => {
     routes?.map((route) => connectionRouteId(route.target)) ?? null;
   const profileOf = (route: ConnectionRoute) => Option.getOrThrow(route.profile);
 
+  it("never lends a Sync token to a reported direct address", () => {
+    const sync = direct(
+      "sync:desk:https://example.test",
+      "https://example.test/sync/" + "a".repeat(64) + "/",
+    );
+    expect(
+      mergeLearnedRoutes({
+        entry: { ...sync, enabled: true },
+        activeRoute: sync,
+        reported: [{ httpBaseUrl: "http://192.168.1.10:3773/" }],
+        allowInsecure: true,
+      }),
+    ).toBeNull();
+  });
+
   it("learns a LAN address over UPCode Connect, ahead of it, using the UPCode Connect credential", () => {
     const routes = mergeLearnedRoutes({
       entry: relayOnly,

@@ -200,14 +200,14 @@ describe("resolveOnboardingProviderLoginCommand", () => {
             [ProviderInstanceId.make("codex")]: {
               driver: ProviderDriverKind.make("codex"),
               config: {
-                binaryPath: "C:\\Program Files\\Codex & Tools\\codex.exe",
+                binaryPath: "C:\\Program Files\\Codex\u201bs & Tools\\codex.exe",
               },
             },
           },
         },
         "windows",
       ),
-    ).toBe("& 'C:\\Program Files\\Codex & Tools\\codex.exe' login");
+    ).toBe("& 'C:\\Program Files\\Codex\u201b\u201bs & Tools\\codex.exe' login");
   });
 
   it("quotes a Claude path with shell metacharacters on POSIX", () => {

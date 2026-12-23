@@ -345,3 +345,7 @@ describe("resolveMarkdownFileLinkTarget", () => {
     );
   });
 });
+
+it("links a bare extensionless build file name", () => {
+  expect(parseMarkdownFileLink("Pipfile")).toEqual({ path: "Pipfile" });
+});

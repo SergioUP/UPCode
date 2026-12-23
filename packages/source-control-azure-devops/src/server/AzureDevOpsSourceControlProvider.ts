@@ -43,11 +43,10 @@ export const discovery = {
   kind: SourceControlProviderKind.make("azure-devops"),
   label: "Azure DevOps",
   executable: "az",
-  versionArgs: ["--version"],
+  // The version subcommand reads the local CLI version without the update check.
+  versionArgs: ["version", "--output", "yaml"],
   authArgs: ["account", "show", "--query", "user.name", "-o", "tsv"],
-  // `az` boots a fresh Python interpreter on every invocation, so even `az --version`
-  // takes ~6s on Windows and overruns the default budget, leaving the provider reported
-  // as missing on machines where it is installed. `gh` and `glab` answer in ~0.3s.
+  // Starting the Python interpreter can still exceed the default budget on Windows.
   probeTimeoutMs: 20_000,
   parseAuth: parseAzureAuth,
   installHint:
