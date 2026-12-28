@@ -1,5 +1,6 @@
 import { EnvironmentId } from "@upcode/contracts";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { resolveIssueBoardState } from "./issueVisuals";
 
 import {
   filterPersonalTasks,
@@ -28,6 +29,27 @@ const states = [
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+describe("board task resolution", () => {
+  it("uses the work item's own resolved state and keeps terminal cards out of the action", () => {
+    const workflows = [
+      { name: "Resuelta", category: "Resolved", projects: ["Shop"], color: "" },
+      {
+        name: "Verified",
+        category: "InProgress",
+        categoryOverrides: { Internal: "Resolved" },
+        projects: ["Shop", "Internal"],
+        color: "",
+      },
+      { name: "Closed", category: "Completed", projects: ["Shop", "Internal"], color: "" },
+    ];
+    expect(resolveIssueBoardState(workflows, "Shop", "Active")).toBe("Resuelta");
+    expect(resolveIssueBoardState(workflows, "Internal", "Active")).toBe("Verified");
+    expect(resolveIssueBoardState(workflows, "Unknown", "Active")).toBeUndefined();
+    expect(resolveIssueBoardState(workflows, "Shop", "Closed")).toBeUndefined();
+    expect(resolveIssueBoardState(workflows, "Internal", "Verified")).toBeUndefined();
+  });
 });
 
 describe("personal board tasks", () => {

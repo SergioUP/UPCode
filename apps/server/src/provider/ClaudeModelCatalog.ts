@@ -4,7 +4,6 @@ import {
   type ModelSelection,
   ProviderDriverKind,
   type ServerProviderModel,
-  type ServerProviderUpdateRequiredModel,
 } from "@upcode/contracts";
 import * as Option from "effect/Option";
 import {
@@ -13,10 +12,9 @@ import {
   getProviderOptionDescriptors,
   readCustomModelEntries,
 } from "@upcode/shared/model";
-import { compareSemverVersions } from "@upcode/shared/semver";
+import type { ModelInfo as ClaudeModelInfo } from "@anthropic-ai/claude-agent-sdk";
 
 import {
-  type ClaudeCodeCompatibility,
   type ClaudeCodeProfile,
   decodeClaudeModelAdapter,
   decodeClaudeProfileAdapter,
@@ -26,11 +24,11 @@ import { BUNDLED_MODEL_MANIFEST, resolveProviderCatalog } from "./ModelManifest.
 
 const CLAUDE = ProviderDriverKind.make("claudeAgent");
 const EMPTY_CAPABILITIES: ModelCapabilities = { optionDescriptors: [] };
+const CLAUDE_FAMILY_ALIASES = new Set(["opus", "sonnet", "haiku", "fable"]);
 
 export interface ClaudeCatalogModel {
   readonly model: ServerProviderModel;
   readonly runtime: ClaudeCodeProfile;
-  readonly compatibility: ClaudeCodeCompatibility;
 }
 
 export interface ClaudeModelCatalog {
@@ -50,7 +48,6 @@ function tryResolveClaudeModelCatalog(
     models.push({
       model: ModelCatalog.catalogServerModel(resolved, entry),
       runtime: profile.value.claudeCode ?? {},
-      compatibility: adapter.value.claudeCode ?? {},
     });
   }
 
@@ -121,7 +118,6 @@ export function scopeClaudeModelCatalog(
         capabilities: entry.capabilities,
       },
       runtime: {},
-      compatibility: {},
     });
   }
 
@@ -153,71 +149,59 @@ export function getClaudeCatalogModelCapabilities(
   return resolveClaudeCatalogModel(catalog, slugOrAlias)?.model.capabilities ?? EMPTY_CAPABILITIES;
 }
 
-function isVersionSupported(
-  compatibility: ClaudeCodeCompatibility,
-  version: string | null | undefined,
-): boolean {
-  if (!compatibility.minVersion && !compatibility.maxVersionExclusive) return true;
-  if (!version) return false;
-  if (compatibility.minVersion && compareSemverVersions(version, compatibility.minVersion) < 0) {
-    return false;
-  }
-  return !(
-    compatibility.maxVersionExclusive &&
-    compareSemverVersions(version, compatibility.maxVersionExclusive) >= 0
-  );
-}
-
-export function resolveClaudeModelsForVersion(
-  catalog: ClaudeModelCatalog,
-  version: string | null | undefined,
-): ReadonlyArray<ClaudeCatalogModel["model"]> {
-  return catalog.models
-    .filter((entry) => isVersionSupported(entry.compatibility, version))
-    .map((entry) => entry.model);
-}
-
 /**
- * Current catalog models the installed Claude Code is too old to run, so the
- * picker can show them as "update to use" instead of hiding them.
+ * Only rows announced by the CLI are selectable. Resolve the standard family
+ * aliases to the canonical ID when Claude provides it, preserving special
+ * modes and gateway identifiers as reported.
  */
-export function resolveClaudeUpdateRequiredModels(
+export function resolveReportedClaudeModels(
   catalog: ClaudeModelCatalog,
-  version: string | null | undefined,
-): ReadonlyArray<ServerProviderUpdateRequiredModel> {
-  if (!version) return [];
-  return catalog.models.flatMap(({ model, compatibility }) => {
-    const minVersion = compatibility.minVersion;
-    if (model.isLegacy || !minVersion || compareSemverVersions(version, minVersion) >= 0) {
-      return [];
+  reportedModels: ReadonlyArray<
+    Pick<
+      ClaudeModelInfo,
+      "value" | "resolvedModel" | "displayName" | "supportsEffort" | "supportsFastMode"
+    >
+  > = [],
+): ReadonlyArray<ServerProviderModel> {
+  const models = new Map<string, ServerProviderModel>();
+  const metadata = new Map(catalog.models.map(({ model }) => [model.slug, model]));
+  for (const reported of reportedModels) {
+    const value = reported.value.trim();
+    if (!value) continue;
+    const canonical = reported.resolvedModel?.trim();
+    const slug =
+      CLAUDE_FAMILY_ALIASES.has(value) && canonical?.startsWith("claude-" + value + "-")
+        ? canonical
+        : value;
+    const previous = models.get(slug);
+    if (previous) {
+      if (value !== slug) {
+        models.set(slug, {
+          ...previous,
+          aliases: [...new Set([...(previous.aliases ?? []), value])],
+        });
+      }
+      continue;
     }
-    return [
-      {
-        slug: model.slug,
-        name: model.name,
-        ...(model.badge ? { badge: model.badge } : {}),
-        minVersion,
-      },
-    ];
-  });
-}
-
-export function formatClaudeVersionUpgradeMessage(
-  catalog: ClaudeModelCatalog,
-  version: string | null,
-): string | undefined {
-  const unavailable = catalog.models
-    .filter(
-      (entry) =>
-        entry.compatibility.minVersion &&
-        (!version || compareSemverVersions(version, entry.compatibility.minVersion) < 0),
-    )
-    .toSorted((left, right) =>
-      compareSemverVersions(left.compatibility.minVersion!, right.compatibility.minVersion!),
-    )[0];
-  if (!unavailable?.compatibility.minVersion) return undefined;
-  const versionLabel = version ? `v${version}` : "the installed version";
-  return `Claude Code ${versionLabel} is too old for ${unavailable.model.name}. Upgrade to v${unavailable.compatibility.minVersion} or newer to access it.`;
+    const model = metadata.get(slug);
+    const descriptors = (model?.capabilities?.optionDescriptors ?? []).filter(
+      ({ id }) =>
+        (id !== "effort" || reported.supportsEffort !== false) &&
+        (id !== "fastMode" || reported.supportsFastMode !== false),
+    );
+    models.set(slug, {
+      slug,
+      name: model?.name ?? (reported.displayName?.trim() || slug),
+      ...(model?.shortName ? { shortName: model.shortName } : {}),
+      ...(model?.badge ? { badge: model.badge } : {}),
+      ...(model?.isLegacy ? { isLegacy: true } : {}),
+      ...(value !== slug ? { aliases: [value] } : {}),
+      ...(value === "default" ? { isDefault: true } : {}),
+      isCustom: false,
+      capabilities: { optionDescriptors: descriptors },
+    });
+  }
+  return [...models.values()];
 }
 
 export function resolveClaudeCatalogEffort(
@@ -269,6 +253,7 @@ export function resolveClaudeCatalogApiModelId(
   catalog: ClaudeModelCatalog,
   modelSelection: ModelSelection,
 ): string {
+  if (CLAUDE_FAMILY_ALIASES.has(modelSelection.model)) return modelSelection.model;
   const entry = resolveClaudeCatalogModel(catalog, modelSelection.model);
   const slug = entry?.model.slug ?? modelSelection.model;
   const descriptors = getProviderOptionDescriptors({

@@ -134,6 +134,7 @@ import { ComposerStashMenu } from "./ComposerStashMenu";
 import { useComposerMenuState } from "./useComposerMenuState";
 import { useComposerTriggerState } from "./useComposerTriggerState";
 import { useComposerFocusState } from "./useComposerFocusState";
+import { ComposerVoiceDictationButton, useComposerVoiceDictation } from "./ComposerVoiceDictation";
 import { useComposerMultilinePrompt } from "./useComposerMultilinePrompt";
 import {
   ComposerTasksBadge,
@@ -1086,7 +1087,6 @@ import {
   FileIcon,
   BotIcon,
   CircleAlertIcon,
-  MicIcon,
   PaperclipIcon,
   PencilRulerIcon,
   PlayIcon,
@@ -3979,6 +3979,45 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     ],
   );
 
+  const voiceDictationDisabled =
+    isConnecting ||
+    isComposerApprovalState ||
+    projectSelectionRequired ||
+    isChoiceOnlyPendingQuestion ||
+    activePendingIsResponding ||
+    isRevertingCheckpoint;
+  const voiceDictation = useComposerVoiceDictation({
+    environmentId,
+    draftTarget: JSON.stringify([
+      composerDraftTargetKey,
+      activePendingUserInput?.requestId,
+      activePendingProgress?.activeQuestion?.id,
+    ]),
+    disabled: voiceDictationDisabled,
+    focusEditor: focusComposer,
+    readDraft: () => promptRef.current,
+    appendTranscript: (previous, next) => {
+      const end = promptRef.current.length;
+      const applied = applyPromptReplacement(end - previous.length, end, next, {
+        expectedText: previous,
+        focusEditorAfterReplace: false,
+      });
+      if (applied) {
+        setComposerTrigger(null);
+        promptHistoryPositionRef.current = null;
+      }
+      return applied;
+    },
+  });
+  const { isActive: isVoiceDictationActive, onDraftChange: onVoiceDraftChange } = voiceDictation;
+  const onPromptChangeWithDictation: typeof onPromptChange = useCallback(
+    (...args) => {
+      onVoiceDraftChange(args[0]);
+      onPromptChange(...args);
+    },
+    [onVoiceDraftChange, onPromptChange],
+  );
+
   const readComposerSnapshot = useCallback((): {
     value: string;
     cursor: number;
@@ -4257,6 +4296,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       if (
         noProviderAvailable ||
         isSendDisabled ||
+        isVoiceDictationActive() ||
         !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)
       ) {
         event?.preventDefault();
@@ -4325,6 +4365,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       blurMobileComposerAfterSend,
       environmentId,
       isSendDisabled,
+      isVoiceDictationActive,
       noProviderAvailable,
       onSend,
       settings.followUpBehavior,
@@ -5740,17 +5781,33 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     const handler = (event: globalThis.KeyboardEvent) => {
       const command = resolveShortcutCommand(event, keybindings, {
         context: {
+          composerFocus:
+            voiceDictation.isActive() ||
+            (composerFormRef.current?.contains(document.activeElement) ?? false),
           terminalFocus: getTerminalFocusOwner() !== null,
           terminalOpen,
           modelPickerOpen: isComposerModelPickerOpen,
         },
       });
+      if (command === "composer.toggleDictation") {
+        if (
+          !voiceDictation.available ||
+          voiceDictationDisabled ||
+          isCommandPaletteOpen() ||
+          event.isComposing
+        )
+          return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) voiceDictation.toggle();
+        return;
+      }
       if (command !== "composer.stash") return;
       // Always claim the shortcut so the browser save dialog never opens,
       // even when the composer is in a state that can't stash.
       event.preventDefault();
       event.stopPropagation();
-      if (isCommandPaletteOpen() || isRevertingCheckpoint) {
+      if (isCommandPaletteOpen() || isRevertingCheckpoint || voiceDictation.isActive()) {
         return;
       }
       if (pendingUserInputs.length > 0 && !isComposerApprovalState) {
@@ -5774,6 +5831,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     stashCurrentPrompt,
     isRevertingCheckpoint,
     terminalOpen,
+    voiceDictation,
+    voiceDictationDisabled,
   ]);
 
   // ------------------------------------------------------------------
@@ -7579,7 +7638,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       isComposerResting &&
                         "flex items-center overflow-hidden whitespace-nowrap leading-8",
                     )}
-                    onChange={onPromptChange}
+                    onChange={onPromptChangeWithDictation}
                     onVisibleSelectionChange={expandComposerForEditorChange}
                     onCommandKeyDown={onComposerCommandKey}
                     onPageScrollKeyDown={onPageScrollKeyDown}
@@ -7726,42 +7785,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       </Tooltip>
                     </>
                   ) : null}
-                  {typeof navigator !== "undefined" && /win/i.test(navigator.platform) ? (
-                    <Tooltip>
-                      <TooltipTrigger
-                        render={
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label="Start Windows voice typing"
-                            onPointerDown={(event) => event.preventDefault()}
-                            onClick={() => {
-                              focusComposer();
-                              const showShortcut = () =>
-                                toastManager.add({
-                                  type: "info",
-                                  title: "Windows voice typing",
-                                  description:
-                                    "Press Windows + H to start dictation. Review your text before sending.",
-                                });
-                              const start = window.desktopBridge?.startWindowsVoiceTyping;
-                              if (!start) showShortcut();
-                              else
-                                void start()
-                                  .then((started) => {
-                                    if (!started) showShortcut();
-                                  })
-                                  .catch(showShortcut);
-                            }}
-                          />
-                        }
-                      >
-                        <MicIcon />
-                      </TooltipTrigger>
-                      <TooltipPopup>Windows voice typing</TooltipPopup>
-                    </Tooltip>
-                  ) : null}
+                  <ComposerVoiceDictationButton
+                    dictation={voiceDictation}
+                    disabled={voiceDictationDisabled && voiceDictation.openAiConfigured}
+                    shortcut={shortcutLabelForCommand(keybindings, "composer.toggleDictation", {
+                      context: { composerFocus: true },
+                    })}
+                  />
                   <ComposerProviderLimit
                     limits={props.providerUsageLimits}
                     onOpen={props.onOpenProviderUsageLimits}
@@ -7803,7 +7833,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     }
                     promptHasText={prompt.trim().length > 0}
                     isSendBusy={isSendBusy}
-                    sendDisabledReason={sendDisabledReason}
+                    sendDisabledReason={
+                      voiceDictation.phase ? "Finish voice dictation to send." : sendDisabledReason
+                    }
                     isConnecting={isConnecting}
                     isEnvironmentUnavailable={
                       environmentUnavailable !== null ||

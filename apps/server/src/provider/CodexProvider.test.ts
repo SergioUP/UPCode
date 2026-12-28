@@ -1,6 +1,41 @@
 import { assert, it } from "@effect/vitest";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { CodexSettings } from "@upcode/contracts";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Schema from "effect/Schema";
+import * as TestClock from "effect/testing/TestClock";
 
-import { applyPreferredCodexDefaultModel, mapCodexModelCapabilities } from "./CodexProvider.ts";
+import {
+  checkCodexProviderStatus,
+  mapCodexModelCapabilities,
+  parseCodexModelListResponse,
+} from "./CodexProvider.ts";
+
+it.effect("keeps a successful provider response through slow subprocess cleanup", () =>
+  Effect.gen(function* () {
+    const closing = yield* Deferred.make<void>();
+    const fiber = yield* checkCodexProviderStatus(Schema.decodeSync(CodexSettings)({}), () =>
+      Effect.gen(function* () {
+        yield* Effect.addFinalizer(() =>
+          Deferred.succeed(closing, undefined).pipe(Effect.andThen(Effect.sleep("30 seconds"))),
+        );
+        return {
+          account: { account: { type: "apiKey" }, requiresOpenaiAuth: false },
+          version: "0.180.0",
+          models: [{ slug: "gpt-test", name: "GPT Test", isCustom: false, capabilities: null }],
+          skills: [],
+        };
+      }),
+    ).pipe(Effect.forkScoped);
+    yield* Deferred.await(closing);
+    yield* TestClock.adjust("30 seconds");
+    const result = yield* Fiber.join(fiber);
+    assert.equal(result.status, "ready");
+    assert.equal(result.models[0]?.slug, "gpt-test");
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
 
 it("maps current Codex model capability fields", () => {
   const capabilities = mapCodexModelCapabilities({
@@ -113,61 +148,34 @@ it("uses standard routing when the catalog has no default service tier", () => {
   ]);
 });
 
-it("marks the most preferred available model as default", () => {
-  const models = applyPreferredCodexDefaultModel([
-    { slug: "gpt-5.6-terra", name: "GPT-5.6-Terra", isCustom: false, capabilities: null },
-    { slug: "gpt-5.4", name: "GPT-5.4", isCustom: false, isDefault: true, capabilities: null },
-  ]);
-
-  assert.deepStrictEqual(
-    models.map((model) => ({ slug: model.slug, isDefault: model.isDefault })),
-    [
-      { slug: "gpt-5.6-terra", isDefault: true },
-      { slug: "gpt-5.4", isDefault: undefined },
+it("uses the provider's default and omits models marked hidden", () => {
+  const reported = {
+    additionalSpeedTiers: [],
+    defaultReasoningEffort: "high",
+    description: "",
+    displayName: "A model",
+    hidden: false,
+    id: "unused-id",
+    isDefault: false,
+    model: "openai.gpt-6-astra",
+    supportedReasoningEfforts: [
+      { reasoningEffort: "medium", description: "" },
+      { reasoningEffort: "high", description: "" },
     ],
-  );
-});
-
-it("prefers sol over terra when both are available", () => {
-  const models = applyPreferredCodexDefaultModel([
-    { slug: "gpt-5.6-terra", name: "GPT-5.6-Terra", isCustom: false, capabilities: null },
-    { slug: "gpt-5.6-sol", name: "GPT-5.6-Sol", isCustom: false, capabilities: null },
-  ]);
-
-  assert.deepStrictEqual(models.find((model) => model.isDefault)?.slug, "gpt-5.6-sol");
-});
-
-it("ranks qualified Codex models while preserving their wire ids", () => {
-  const models = applyPreferredCodexDefaultModel([
-    {
-      slug: "openai.gpt-5.6-luna",
-      name: "Luna",
-      isCustom: false,
-      isDefault: true,
-      capabilities: null,
-    },
-    { slug: "openai.gpt-5.6-sol", name: "Sol", isCustom: false, capabilities: null },
-  ]);
+  } as const;
+  const models = parseCodexModelListResponse({
+    data: [
+      reported,
+      { ...reported, model: "gateway/another", isDefault: true },
+      { ...reported, model: "hidden", hidden: true },
+    ],
+    nextCursor: null,
+  });
   assert.deepStrictEqual(
-    models.filter((model) => model.isDefault).map((model) => model.slug),
-    ["openai.gpt-5.6-sol"],
+    models.map(({ slug }) => slug),
+    ["openai.gpt-6-astra", "gateway/another"],
   );
-});
-
-it("keeps Codex's own default when no preferred model is available", () => {
-  const models = applyPreferredCodexDefaultModel([
-    { slug: "gpt-5.5", name: "GPT-5.5", isCustom: false, capabilities: null },
-    { slug: "gpt-5.4", name: "GPT-5.4", isCustom: false, isDefault: true, capabilities: null },
-  ]);
-
-  assert.deepStrictEqual(models.find((model) => model.isDefault)?.slug, "gpt-5.4");
-});
-
-it("ignores custom models that shadow a preferred slug", () => {
-  const models = applyPreferredCodexDefaultModel([
-    { slug: "gpt-5.6-sol", name: "gpt-5.6-sol", isCustom: true, capabilities: null },
-    { slug: "gpt-5.4", name: "GPT-5.4", isCustom: false, isDefault: true, capabilities: null },
-  ]);
-
-  assert.deepStrictEqual(models.find((model) => model.isDefault)?.slug, "gpt-5.4");
+  assert.strictEqual(models.find(({ isDefault }) => isDefault)?.slug, "gateway/another");
+  const effort = models[0]?.capabilities?.optionDescriptors?.[0];
+  assert.strictEqual(effort?.type === "select" ? effort.currentValue : undefined, "high");
 });

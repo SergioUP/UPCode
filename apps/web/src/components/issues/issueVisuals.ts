@@ -1,4 +1,4 @@
-import type { AzureDevOpsWorkItem } from "@upcode/contracts";
+import type { AzureDevOpsWorkItem, AzureDevOpsWorkItemStateOption } from "@upcode/contracts";
 
 /**
  * The Issues section exists for one thing in UPANGO's process: the `Sub Tarea`
@@ -6,6 +6,37 @@ import type { AzureDevOpsWorkItem } from "@upcode/contracts";
  * catalogue (Bug, Epic, Contenedor…) is deliberately out of scope.
  */
 export const ISSUE_WORK_ITEM_TYPE = "Sub Tarea";
+
+const RESOLVED_STATE_NAMES = new Set(["resolved", "resuelto", "resuelta"]);
+
+export function resolveIssueBoardState(
+  states: readonly AzureDevOpsWorkItemStateOption[],
+  project: string,
+  currentState: string | null,
+): string | undefined {
+  const projectStates = states.filter((state) => state.projects?.includes(project));
+  const current = projectStates.find((state) => state.name === currentState);
+  const categoryFor = (state: AzureDevOpsWorkItemStateOption) =>
+    (state.categoryOverrides && Object.hasOwn(state.categoryOverrides, project)
+      ? (state.categoryOverrides[project] ?? state.category)
+      : state.category
+    ).toLowerCase();
+  const category = current && categoryFor(current);
+  if (
+    (currentState && RESOLVED_STATE_NAMES.has(currentState.trim().toLowerCase())) ||
+    category === "resolved" ||
+    category === "completed" ||
+    category === "removed"
+  ) {
+    return undefined;
+  }
+  const named = projectStates.find((state) =>
+    RESOLVED_STATE_NAMES.has(state.name.trim().toLowerCase()),
+  );
+  if (named) return named.name;
+  const resolved = projectStates.filter((state) => categoryFor(state) === "resolved");
+  return resolved.length === 1 ? resolved[0]?.name : undefined;
+}
 
 /** ADO states carry a bare hex colour without the leading `#`. */
 export const stateHex = (color: string | undefined): string =>

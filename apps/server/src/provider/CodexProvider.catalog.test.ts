@@ -41,7 +41,7 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
     write({ id, result: { userAgent: "codex/0.162.0", codexHome: process.env.CODEX_HOME, platformFamily: "unix", platformOs: "macos" } });
   } else if (method === "account/read") {
     write({ id, result: { account: { type: "chatgpt", email: "test@example.com", planType: "promax" }, requiresOpenaiAuth: false } });
-  } else if (method === "skills/list") {
+  } else if (method === "skills/list" && process.env.FAKE_SKILLS_UNAVAILABLE !== "1") {
     write({ id, result: { data: [] } });
   } else if (method === "model/list") {
     write({ id, result: { data: JSON.parse(fs.readFileSync(cachePath, "utf8")).models, nextCursor: null } });
@@ -53,7 +53,10 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
 
 const decodeCodexSettings = Schema.decodeSync(CodexSettings);
 
-const solServiceTiers = Effect.fn("solServiceTiers")(function* (ultrafastEntitled: boolean) {
+const solServiceTiers = Effect.fn("solServiceTiers")(function* (
+  ultrafastEntitled: boolean,
+  skillsUnavailable = false,
+) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const dir = yield* fs.makeTempDirectoryScoped({ prefix: "upcodex-catalog-" });
@@ -88,8 +91,13 @@ const solServiceTiers = Effect.fn("solServiceTiers")(function* (ultrafastEntitle
   const provider = yield* checkCodexProviderStatus(
     decodeCodexSettings({ binaryPath, homePath: dir }),
     undefined,
-    { ...environment, FAKE_ULTRAFAST_ENTITLED: ultrafastEntitled ? "1" : "0" },
+    {
+      ...environment,
+      FAKE_ULTRAFAST_ENTITLED: ultrafastEntitled ? "1" : "0",
+      FAKE_SKILLS_UNAVAILABLE: skillsUnavailable ? "1" : "0",
+    },
   );
+  assert.strictEqual(provider.status, "ready");
   const serviceTier = provider.models
     .find((model) => model.slug === "gpt-6.1-sol")
     ?.capabilities?.optionDescriptors?.find((descriptor) => descriptor.id === "serviceTier");
@@ -100,6 +108,16 @@ it.layer(NodeServices.layer, { excludeTestServices: true })("Codex catalog disco
   it.effect("keeps Ultrafast when another Codex client wrote the shared catalog cache", () =>
     Effect.gen(function* () {
       assert.deepStrictEqual(yield* solServiceTiers(true), ["default", "priority", "ultrafast"]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("keeps the catalog when the optional skills request fails", () =>
+    Effect.gen(function* () {
+      assert.deepStrictEqual(yield* solServiceTiers(true, true), [
+        "default",
+        "priority",
+        "ultrafast",
+      ]);
     }).pipe(Effect.scoped),
   );
 

@@ -49,7 +49,6 @@ export const ClaudeModelAdapterSchema = Schema.Struct({
 });
 
 export type ClaudeCodeProfile = typeof ClaudeCodeProfileSchema.Type;
-export type ClaudeCodeCompatibility = NonNullable<typeof ClaudeModelAdapterSchema.Type.claudeCode>;
 
 export const decodeClaudeProfileAdapter = Schema.decodeUnknownOption(ClaudeProfileAdapterSchema);
 export const decodeClaudeModelAdapter = Schema.decodeUnknownOption(ClaudeModelAdapterSchema);

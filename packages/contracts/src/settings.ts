@@ -1,3 +1,4 @@
+import { VoiceTranscriptionLanguage, VoiceTranscriptionModel } from "./voiceTranscription.ts";
 import { SshDeviceHostConfigs } from "./device.ts";
 import { SshServer, SshServers } from "./sshServers.ts";
 import {
@@ -1151,7 +1152,21 @@ Nunca muestres, copies al chat ni guardes en evidencias contraseñas, tokens, cl
 
 No pidas al usuario información que puedas obtener con las herramientas. No declares resuelta una incidencia sin evidencia suficiente. No inventes respuestas de APIs, consultas o estados de conexión. Separa siempre hechos comprobados, posibles explicaciones y lo que queda por verificar.`;
 
+export const VoiceTranscriptionSettings = Schema.Struct({
+  apiKey: secretSetting(TrimmedString).pipe(Schema.withDecodingDefault(Effect.succeed(""))),
+  model: VoiceTranscriptionModel.pipe(
+    Schema.withDecodingDefault(Effect.succeed("gpt-live-transcribe" as const)),
+  ),
+  language: VoiceTranscriptionLanguage.pipe(
+    Schema.withDecodingDefault(Effect.succeed("es" as const)),
+  ),
+});
+export type VoiceTranscriptionSettings = typeof VoiceTranscriptionSettings.Type;
+
 export const ServerSettings = Schema.Struct({
+  voiceTranscription: VoiceTranscriptionSettings.pipe(
+    Schema.withDecodingDefault(Effect.succeed({})),
+  ),
   // Null means no client has migrated this preference yet; an empty value is
   // authoritative so another device cannot resurrect cleared preferences.
   favorites: Schema.NullOr(ModelFavorites).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
@@ -1714,6 +1729,13 @@ export const ServerSettingsPatch = Schema.Struct({
   trackerProvider: Schema.optionalKey(TrackerProvider),
   /** Jira connection. A patched token replaces the stored one; the marker keeps it. */
   jira: Schema.optionalKey(JiraSettings),
+  voiceTranscription: Schema.optionalKey(
+    Schema.Struct({
+      apiKey: Schema.optionalKey(TrimmedString),
+      model: Schema.optionalKey(VoiceTranscriptionModel),
+      language: Schema.optionalKey(VoiceTranscriptionLanguage),
+    }),
+  ),
   /** Whole-list replacement: the roles are edited as one screen, not merged. */
   subagents: Schema.optionalKey(SubagentList),
   /** Saved composer prompts keyed by project id; patching replaces the whole map. */

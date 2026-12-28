@@ -3,8 +3,15 @@ import { TagIcon } from "lucide-react";
 import { useRef, useState, type CSSProperties } from "react";
 
 import { Badge } from "../ui/badge";
-import { IssueCard } from "./IssueCard";
-import { groupByState, inkOn, stateHex, stateTint, stateVeil } from "./issueVisuals";
+import { IssueCard, IssueResolveAction } from "./IssueCard";
+import {
+  groupByState,
+  inkOn,
+  resolveIssueBoardState,
+  stateHex,
+  stateTint,
+  stateVeil,
+} from "./issueVisuals";
 import { groupPersonalTasksByColumn, personalTaskAccent, type PersonalTask } from "./personalTasks";
 import { useIssueBoardDragScroll } from "./useIssueBoardDragScroll";
 
@@ -28,6 +35,7 @@ export function IssueBoard({
   onOpenPersonal,
   onMovePersonal,
   allowMove = true,
+  allowResolve,
   showEmpty,
 }: {
   readonly items: readonly AzureDevOpsWorkItem[];
@@ -42,6 +50,7 @@ export function IssueBoard({
   readonly onOpenPersonal: (task: PersonalTask) => void;
   readonly onMovePersonal: (task: PersonalTask, state: string) => void;
   readonly allowMove?: boolean;
+  readonly allowResolve: boolean;
   readonly showEmpty: boolean;
 }) {
   const [dragOver, setDragOver] = useState<string | null>(null);
@@ -79,7 +88,7 @@ export function IssueBoard({
           state !== null &&
           dragging !== null &&
           (dragging.source === "azure"
-            ? allowMove
+            ? allowMove && allowResolve
             : dragging.task.state !== state && option?.projects?.includes(dragging.task.project));
         return (
           <section
@@ -138,79 +147,90 @@ export function IssueBoard({
               data-issue-board-scroll-list=""
               className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2"
             >
-              {column.items.map((item) => (
-                <div
-                  key={item.id}
-                  className={busyIds.has(item.id) ? "opacity-50" : undefined}
-                  aria-busy={busyIds.has(item.id)}
-                >
-                  <IssueCard
-                    item={item}
-                    labels={labelsFor(item)}
-                    stateColor={option?.color}
-                    now={now}
-                    compact={density === "compacta"}
-                    onOpen={() => onOpen(item)}
-                    {...(allowMove
-                      ? { onDragStart: () => setDragging({ source: "azure", id: item.id }) }
-                      : {})}
-                    onDragEnd={clearDrag}
-                  />
-                  {!allowMove ? (
-                    <p className="px-2 pt-1 text-3xs text-muted-foreground">{item.project}</p>
-                  ) : null}
-                </div>
-              ))}
+              {column.items.map((item) => {
+                const busy = busyIds.has(item.id);
+                const resolved = allowResolve
+                  ? resolveIssueBoardState(states, item.project, item.state)
+                  : undefined;
+                return (
+                  <div key={item.id} className={busy ? "opacity-50" : undefined} aria-busy={busy}>
+                    <IssueCard
+                      item={item}
+                      labels={labelsFor(item)}
+                      stateColor={option?.color}
+                      now={now}
+                      compact={density === "compacta"}
+                      onOpen={() => onOpen(item)}
+                      onResolve={resolved ? () => onMove(item, resolved) : undefined}
+                      resolving={busy}
+                      {...(allowMove && allowResolve && !busy
+                        ? { onDragStart: () => setDragging({ source: "azure", id: item.id }) }
+                        : {})}
+                      onDragEnd={clearDrag}
+                    />
+                    {!allowMove ? (
+                      <p className="px-2 pt-1 text-3xs text-muted-foreground">{item.project}</p>
+                    ) : null}
+                  </div>
+                );
+              })}
               {personal.map((task) => {
                 const labelAccent = personalTaskAccent(task);
+                const resolved = resolveIssueBoardState(states, task.project, task.state);
                 return (
-                  <button
-                    key={task.id}
-                    type="button"
-                    className="flex shrink-0 cursor-grab flex-col items-start gap-1.5 rounded-lg border border-s-4 bg-card p-2.5 text-left text-card-foreground shadow-sm hover:brightness-110 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-safe:transition-[filter] active:cursor-grabbing"
-                    style={
-                      {
-                        "--label": labelAccent,
-                        backgroundImage: `linear-gradient(135deg, ${stateTint(color, 24)}, ${stateTint(color, 9)})`,
-                        borderColor: stateVeil(color, 42),
-                        borderInlineStartColor: color,
-                      } as CSSProperties
-                    }
-                    draggable
-                    onClick={() => onOpenPersonal(task)}
-                    onDragStart={(event) => {
-                      event.dataTransfer.setData("application/x-upcode-personal-task", task.id);
-                      event.dataTransfer.effectAllowed = "move";
-                      setDragging({ source: "personal", task });
-                    }}
-                    onDragEnd={clearDrag}
-                  >
-                    <span className="flex max-w-full items-center gap-2 text-3xs text-muted-foreground">
-                      <span className="inline-flex shrink-0 items-center gap-1.5 font-medium text-card-foreground">
-                        <span
-                          className="size-1.5 rounded-full"
-                          style={{ backgroundColor: labelAccent }}
-                          aria-hidden="true"
-                        />
-                        Personal
+                  <div key={task.id} className="relative">
+                    <button
+                      type="button"
+                      className="flex w-full shrink-0 cursor-grab flex-col items-start gap-1.5 rounded-lg border border-s-4 bg-card p-2.5 text-left text-card-foreground shadow-sm hover:brightness-110 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-safe:transition-[filter] active:cursor-grabbing"
+                      style={
+                        {
+                          "--label": labelAccent,
+                          backgroundImage: `linear-gradient(135deg, ${stateTint(color, 24)}, ${stateTint(color, 9)})`,
+                          borderColor: stateVeil(color, 42),
+                          borderInlineStartColor: color,
+                        } as CSSProperties
+                      }
+                      draggable
+                      onClick={() => onOpenPersonal(task)}
+                      onDragStart={(event) => {
+                        event.dataTransfer.setData("application/x-upcode-personal-task", task.id);
+                        event.dataTransfer.effectAllowed = "move";
+                        setDragging({ source: "personal", task });
+                      }}
+                      onDragEnd={clearDrag}
+                    >
+                      <span
+                        className={`flex max-w-full items-center gap-2 text-3xs text-muted-foreground ${resolved ? "pe-6" : ""}`}
+                      >
+                        <span className="inline-flex shrink-0 items-center gap-1.5 font-medium text-card-foreground">
+                          <span
+                            className="size-1.5 rounded-full"
+                            style={{ backgroundColor: labelAccent }}
+                            aria-hidden="true"
+                          />
+                          Personal
+                        </span>
+                        <span className="truncate">{task.project}</span>
                       </span>
-                      <span className="truncate">{task.project}</span>
-                    </span>
-                    <span className="line-clamp-2 text-xs font-semibold wrap-anywhere">
-                      {task.title}
-                    </span>
-                    {task.label ? (
-                      <Badge variant="label" size="sm" className="max-w-full">
-                        <TagIcon />
-                        <span className="truncate">{task.label}</span>
-                      </Badge>
-                    ) : null}
-                    {task.description && density !== "compacta" ? (
-                      <span className="line-clamp-2 text-2xs text-muted-foreground wrap-anywhere">
-                        {task.description}
+                      <span className="line-clamp-2 text-xs font-semibold wrap-anywhere">
+                        {task.title}
                       </span>
+                      {task.label ? (
+                        <Badge variant="label" size="sm" className="max-w-full">
+                          <TagIcon />
+                          <span className="truncate">{task.label}</span>
+                        </Badge>
+                      ) : null}
+                      {task.description && density !== "compacta" ? (
+                        <span className="line-clamp-2 text-2xs text-muted-foreground wrap-anywhere">
+                          {task.description}
+                        </span>
+                      ) : null}
+                    </button>
+                    {resolved ? (
+                      <IssueResolveAction onResolve={() => onMovePersonal(task, resolved)} />
                     ) : null}
-                  </button>
+                  </div>
                 );
               })}
               {column.items.length === 0 && personal.length === 0 ? (

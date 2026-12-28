@@ -946,6 +946,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: ["commands scripts setup run dev server checkout worktree upcode.json import"],
   },
   {
+    id: "openai-voice-transcription",
+    title: "OpenAI — Voice Transcription",
+    to: "/settings/connections",
+    targetId: "openai-voice-transcription",
+    searchTerms: ["dictation speech microphone audio realtime api key voz dictado micrófono"],
+  },
+  {
     id: "environment-icon",
     title: "Environment icon",
     to: "/settings/connections",

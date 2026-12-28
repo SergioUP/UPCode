@@ -28,6 +28,7 @@ export * from "./model.ts";
 export * from "./keybindings.ts";
 export * from "./server.ts";
 export * from "./settings.ts";
+export * from "./voiceTranscription.ts";
 export * from "./sshServers.ts";
 export * from "./azureDevOps.ts";
 
