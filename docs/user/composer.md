@@ -29,6 +29,21 @@ at the end, leave the block. **Backspace** at the start of a code block turns it
 back into plain lines. Choose the language in a code block's corner to change
 it. Very large code blocks are shown without syntax highlighting.
 
+## Voice dictation
+
+On web and desktop, open **Settings → Connections → OpenAI — Voice Transcription**
+to save or validate an OpenAI API key for an environment. Choose a transcription
+model and preferred language. The defaults are `gpt-live-transcribe` and Spanish.
+
+Click the microphone beside the composer to start or stop recording. With the
+composer focused, use **Ctrl+Shift+.** on Windows or Linux or **Cmd+Shift+.** on
+macOS. Change the shortcut under **Settings → Keybindings**. The transcription
+appears in the draft as you speak. Review or edit it before sending. Editing
+the draft during recording ends the dictation and keeps the text already inserted.
+
+Audio goes to OpenAI under your API project's usage limits. On Windows, the same
+microphone button opens Windows voice typing when the environment has no OpenAI key.
+
 ## Attach files
 
 Attach up to 100 files per message. Each image can be up to 10 MiB, with at most
@@ -80,9 +95,9 @@ messages survive app restarts.
 
 ## Custom models
 
-On web and desktop, use Settings → Providers → **Models** to add an unlisted model with a custom
-name and options. Only options supported by the provider integration affect turns. Antigravity
-uses its account catalog and does not support custom models.
+The Codex, Claude Code, and Antigravity pickers use the models reported by the provider for the
+connected account or environment. For providers that support custom models, open **Settings →
+Providers → Models** to add an unlisted model with a custom name and options.
 
 To rename a built-in model on every client, edit the server's `settings.json` in its `userdata`
 directory. Add a custom model entry with the built-in model ID and a new name under that provider

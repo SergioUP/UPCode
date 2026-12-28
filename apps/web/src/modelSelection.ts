@@ -34,6 +34,9 @@ import { sortModelsForProviderInstance } from "./modelOrdering";
 
 const MAX_CUSTOM_MODEL_COUNT = 32;
 export const MAX_CUSTOM_MODEL_LENGTH = 256;
+
+export const usesProviderReportedModels = (driver: ProviderDriverKind | null): boolean =>
+  driver === "codex" || driver === "claudeAgent";
 const DEFAULT_TEXT_GENERATION_INSTANCE_ID = ProviderInstanceId.make("codex");
 
 /**
@@ -57,7 +60,7 @@ function readInstanceCustomModels(
   instanceId: ProviderInstanceId,
   driverKind: ProviderDriverKind,
 ): ReadonlyArray<CustomModelDefinition> {
-  if (driverKind === "antigravity") return [];
+  if (driverKind === "antigravity" || usesProviderReportedModels(driverKind)) return [];
   const instance = settings.providerInstances?.[instanceId];
   const config = instance?.config;
   if (config !== null && typeof config === "object") {
@@ -221,7 +224,7 @@ function getAppModelOptions(
  * first-matching-kind fallback in `getProviderModels`), so each custom
  * instance gets the precise model list its driver reported. Custom model
  * slugs come from the instance's own `providerInstances[id].config.customModels`,
- * so two instances of the same kind never leak custom slugs into each other. Custom rows reported by the server are
+ * for providers that accept them, so two instances never share custom slugs. Custom rows reported by the server are
  * ignored so a slug removed in Settings disappears without waiting for the
  * next provider probe.
  */

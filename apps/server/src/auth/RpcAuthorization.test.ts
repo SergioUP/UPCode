@@ -67,6 +67,15 @@ describe("RPC authorization scopes", () => {
     }
   });
 
+  it("requires settings access to manage dictation and operate access to mint credentials", () => {
+    expect(requiredScopeForRpcMethod(WS_METHODS.voiceTranscriptionConfigure)).toBe(
+      AuthSettingsWriteScope,
+    );
+    expect(requiredScopeForRpcMethod(WS_METHODS.voiceTranscriptionStart)).toBe(
+      AuthOrchestrationOperateScope,
+    );
+  });
+
   it("allows relay status reads without granting relay installation access", () => {
     expect(requiredScopeForRpcMethod(WS_METHODS.cloudGetRelayClientStatus)).toBe(
       AuthRelayReadScope,

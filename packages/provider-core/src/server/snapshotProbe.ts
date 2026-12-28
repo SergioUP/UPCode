@@ -143,6 +143,30 @@ export function parseGenericCliVersion(output: string): string | null {
   return match?.[1] ?? null;
 }
 
+/** Applies a user-defined name to a reported model without changing catalog membership. */
+export function renameReportedProviderModels(
+  models: ReadonlyArray<ServerProviderModel>,
+  customModels: ReadonlyArray<CustomModelSetting>,
+): ReadonlyArray<ServerProviderModel> {
+  return renameProviderModelEntries(models, readCustomModelEntries(customModels));
+}
+
+function renameProviderModelEntries(
+  models: ReadonlyArray<ServerProviderModel>,
+  entries: ReturnType<typeof readCustomModelEntries>,
+): ReadonlyArray<ServerProviderModel> {
+  const nameOverrides = new Map(
+    entries.filter((entry) => entry.name !== entry.slug).map((entry) => [entry.slug, entry.name]),
+  );
+  if (nameOverrides.size === 0) return models;
+  return models.map((model) => {
+    const name = nameOverrides.get(model.slug);
+    if (!name) return model;
+    const { shortName: _shortName, ...rest } = model;
+    return { ...rest, name };
+  });
+}
+
 /**
  * Append the user's custom models after the built-ins. A custom entry that
  * declares its own capabilities keeps them; a bare slug gets the driver's
@@ -158,16 +182,7 @@ export function providerModelsFromSettings(
   const entries = readCustomModelEntries(customModels);
   if (entries.length === 0) return builtInModels;
 
-  const nameOverrides = new Map(
-    entries.filter((entry) => entry.name !== entry.slug).map((entry) => [entry.slug, entry.name]),
-  );
-  const resolvedBuiltInModels = builtInModels.map((model) => {
-    const name = nameOverrides.get(model.slug);
-    if (!name) return model;
-    // The built-in short name would undo the override in compact UI.
-    const { shortName: _shortName, ...rest } = model;
-    return { ...rest, name };
-  });
+  const resolvedBuiltInModels = renameProviderModelEntries(builtInModels, entries);
   const seen = new Set(resolvedBuiltInModels.map((model) => model.slug));
   const customEntries: ServerProviderModel[] = [];
 

@@ -432,13 +432,28 @@ export const make = Effect.gen(function* () {
       );
       const merged = new Map<
         string,
-        { name: string; color: string; category: string; projects?: string[] }
+        {
+          name: string;
+          color: string;
+          category: string;
+          projects?: string[];
+          categoryOverrides?: Record<string, string>;
+        }
       >();
       for (const { project, states } of perProject) {
         for (const state of states) {
           const existing = merged.get(state.name);
-          if (existing) existing.projects?.push(project);
-          else merged.set(state.name, includeProjects ? { ...state, projects: [project] } : state);
+          if (existing?.projects) {
+            existing.projects.push(project);
+            if (existing.category !== state.category) {
+              existing.categoryOverrides = {
+                ...existing.categoryOverrides,
+                [project]: state.category,
+              };
+            }
+          } else if (!existing) {
+            merged.set(state.name, includeProjects ? { ...state, projects: [project] } : state);
+          }
         }
       }
       return [...merged.values()];

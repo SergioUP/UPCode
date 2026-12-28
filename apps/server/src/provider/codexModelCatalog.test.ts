@@ -51,25 +51,18 @@ const draft = (version: string | null, models: ReadonlyArray<ServerProviderModel
 });
 
 describe("applyCodexModelCatalog", () => {
-  it("names current models that need a newer Codex and are missing from discovery", () => {
-    assert.deepStrictEqual(applyCodexModelCatalog(draft("1.1.9"), catalog).updateRequiredModels, [
-      { slug: "gpt-next", name: "GPT Next", badge: "new", minVersion: "1.2.0" },
+  it("keeps the provider default without adding manifest entries", () => {
+    const input = draft("1.1.9", [
+      model({ slug: "gpt-next" }),
+      model({ slug: "gpt-from-provider", isDefault: true }),
     ]);
-    for (const result of [
-      // The CLI is new enough.
-      applyCodexModelCatalog(draft("1.2.0"), catalog),
-      // The CLI already lists the model, even under a qualified slug.
-      applyCodexModelCatalog(draft("1.1.9", [model({ slug: "openai.gpt-next" })]), catalog),
-      // An unknown version cannot be compared.
-      applyCodexModelCatalog(draft(null), catalog),
-      // A qualified catalog slug still matches the discovered family.
-      applyCodexModelCatalog(draft("1.1.9", [model({ slug: "gpt-next" })]), {
-        ...catalog,
-        models: [{ ...catalog.models[0]!, slug: "openai.gpt-next" }],
-      }),
-    ]) {
-      assert.isUndefined(result.updateRequiredModels);
-    }
+    const result = applyCodexModelCatalog(input, { ...catalog, defaultChatModel: "gpt-next" });
+    assert.deepStrictEqual(
+      result.models.map(({ slug }) => slug),
+      ["gpt-next", "gpt-from-provider"],
+    );
+    assert.strictEqual(result.models.find(({ isDefault }) => isDefault)?.slug, "gpt-from-provider");
+    assert.isUndefined(result.updateRequiredModels);
   });
 
   it("classifies qualified Codex families without changing their wire ids", () => {

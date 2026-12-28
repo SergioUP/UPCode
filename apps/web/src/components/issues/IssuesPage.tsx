@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { azureDevOpsIssueKey, type EnvironmentId } from "@upcode/contracts";
 import { squashAtomCommandFailure } from "@upcode/client-runtime/state/runtime";
 import { Link } from "@tanstack/react-router";
@@ -12,7 +13,7 @@ import {
   SearchIcon,
 } from "lucide-react";
 import * as Schema from "effect/Schema";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useEnvironmentSettings } from "../../hooks/useSettings";
@@ -144,6 +145,7 @@ function IssuesWorkspace({ environmentId }: { readonly environmentId: Environmen
   /** The project of the open item: the tasks view lists several, so it cannot be the selector's. */
   const [detailProject, setDetailProject] = useState("");
   const [busyIds, setBusyIds] = useState<ReadonlySet<number>>(new Set());
+  const pendingBoardMoves = useRef(new Set<number>());
   const [boardNotice, setBoardNotice] = useState<Notice>(null);
   const [detailNotice, setDetailNotice] = useState<Notice>(null);
   const [savingDetail, setSavingDetail] = useState(false);
@@ -326,6 +328,7 @@ function IssuesWorkspace({ environmentId }: { readonly environmentId: Environmen
   );
   const detailItem = detail.data ?? null;
   const updateWorkItem = useAtomCommand(azureDevOps.updateWorkItem);
+  const canWriteWorkItems = useAtomValue(azureDevOps.updateWorkItem.permissionAtom(environmentId));
   const updateSettings = useAtomCommand(serverEnvironment.updateSettings, { reportFailure: false });
 
   const labelsFor = useMemo(
@@ -352,16 +355,16 @@ function IssuesWorkspace({ environmentId }: { readonly environmentId: Environmen
     });
 
   const moveIssue = async (itemId: number, itemProject: string, state: string) => {
+    if (!canWriteWorkItems || pendingBoardMoves.current.has(itemId)) return;
+    pendingBoardMoves.current.add(itemId);
     setBoardNotice(null);
-    setBusyIds((current) => new Set(current).add(itemId));
+    setBusyIds(new Set(pendingBoardMoves.current));
     const result = await updateWorkItem({
       environmentId,
       input: { ...AZURE_BOARD_PROVIDER, project: itemProject, id: itemId, state },
-    });
-    setBusyIds((current) => {
-      const next = new Set(current);
-      next.delete(itemId);
-      return next;
+    }).finally(() => {
+      pendingBoardMoves.current.delete(itemId);
+      setBusyIds(new Set(pendingBoardMoves.current));
     });
     if (result._tag === "Success") {
       setBoardNotice({ tone: "ok", text: `#${itemId} → ${state} en Azure DevOps.` });
@@ -703,6 +706,7 @@ function IssuesWorkspace({ environmentId }: { readonly environmentId: Environmen
               items={items}
               states={statePalette}
               allowMove={!allProjectsBoard}
+              allowResolve={connected && canWriteWorkItems}
               showEmpty={connected && !workItems.isPending && !everyProjectStates.isPending}
               density={density}
               labelsFor={(item) => labelMap[azureDevOpsIssueKey(item.project, item.id)] ?? []}

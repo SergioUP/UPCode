@@ -1407,6 +1407,8 @@ export function renderMacPasskeyEntitlements(
     <array>
 ${associatedDomains}
     </array>${keychainAccessGroups}${browserPasskeys}
+    <key>com.apple.security.device.audio-input</key>
+    <true/>
     <key>com.apple.security.cs.allow-jit</key>
     <true/>
     <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
@@ -2816,6 +2818,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
       extendInfo: {
         NSLocalNetworkUsageDescription:
           "UPCode connects to devices on your local network for remote environments and commands run by terminals and coding agents.",
+        NSMicrophoneUsageDescription: "UPCode uses the microphone when you start voice dictation.",
         NSScreenCaptureUsageDescription:
           "UPCode captures the active window when you use the window capture shortcut.",
         // macOS lists an app under Default web browser only when it opens web

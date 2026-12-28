@@ -1,5 +1,8 @@
 import type { AzureDevOpsWorkItem } from "@upcode/contracts";
+import { CheckIcon } from "lucide-react";
 import { useMemo, type CSSProperties } from "react";
+
+import { Button } from "../ui/button";
 
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import {
@@ -127,6 +130,37 @@ export function AreaChip({ area }: { readonly area: string | null | undefined })
   );
 }
 
+export function IssueResolveAction({
+  onResolve,
+  pending = false,
+}: {
+  readonly onResolve: () => void;
+  readonly pending?: boolean;
+}) {
+  return (
+    <div className="absolute end-1.5 top-1.5">
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label="Marcar como hecha"
+              disabled={pending}
+              draggable={false}
+              onClick={onResolve}
+            >
+              <CheckIcon />
+            </Button>
+          }
+        />
+        <TooltipPopup>Marcar como hecha</TooltipPopup>
+      </Tooltip>
+    </div>
+  );
+}
+
 /**
  * The card is the atom of all three views: same information, same weight, and a
  * wash of its state's own colour. The board passes `showState` false because the
@@ -140,6 +174,8 @@ export function IssueCard({
   showIteration,
   now,
   onOpen,
+  onResolve,
+  resolving,
   onDragStart,
   onDragEnd,
   compact,
@@ -151,6 +187,8 @@ export function IssueCard({
   readonly showIteration?: boolean;
   readonly now: number;
   readonly onOpen: () => void;
+  readonly onResolve?: (() => void) | undefined;
+  readonly resolving?: boolean | undefined;
   readonly onDragStart?: () => void;
   readonly onDragEnd?: () => void;
   readonly compact?: boolean;
@@ -182,7 +220,9 @@ export function IssueCard({
         onClick={onOpen}
         className="block w-full cursor-pointer text-left focus-visible:outline-none"
       >
-        <span className="flex items-center gap-1.5">
+        <span
+          className={onResolve ? "flex items-center gap-1.5 pe-6" : "flex items-center gap-1.5"}
+        >
           <span
             className="inline-flex shrink-0 items-center rounded px-1 py-px font-mono text-3xs font-semibold leading-4"
             style={{ backgroundColor: accent, color: inkOn(accent) }}
@@ -220,6 +260,7 @@ export function IssueCard({
           </span>
         ) : null}
       </button>
+      {onResolve ? <IssueResolveAction onResolve={onResolve} pending={resolving ?? false} /> : null}
       {compact ? null : (
         <span className="mt-1.5 flex items-center gap-1.5">
           <AssigneeAvatar name={item.assignedTo} />

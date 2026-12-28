@@ -18,7 +18,6 @@ import * as CodexErrors from "effect-codex-app-server/errors";
 
 import type {
   CodexSettings,
-  CustomModelSetting,
   ServerProvider,
   ServerProviderState,
   ModelCapabilities,
@@ -26,20 +25,15 @@ import type {
   ServerProviderModel,
   ServerProviderSkill,
 } from "@upcode/contracts";
-import { PREFERRED_DEFAULT_CODEX_MODELS, ServerSettingsError } from "@upcode/contracts";
+import { ServerSettingsError } from "@upcode/contracts";
 
-import {
-  codexModelFamily,
-  createModelCapabilities,
-  formatCodexModelName,
-} from "@upcode/shared/model";
+import { createModelCapabilities, formatCodexModelName } from "@upcode/shared/model";
 import { resolveSpawnCommand } from "@upcode/shared/shell";
 import { codexAppServerArgs, resolveCodexLaunchArgs } from "./codexLaunchArgs.ts";
 import {
-  AUTH_PROBE_TIMEOUT_MS,
   buildServerProvider,
   COMPACT_SLASH_COMMAND,
-  providerModelsFromSettings,
+  renameReportedProviderModels,
   type ServerProviderDraft,
 } from "@upcode/provider-core/server/snapshotProbe";
 import { expandHomePath } from "@upcode/provider-core/server/pathExpansion";
@@ -54,6 +48,8 @@ import * as HostProcess from "@upcode/shared/HostProcess";
 import packageJson from "../../package.json" with { type: "json" };
 const isCodexAppServerSpawnError = Schema.is(CodexErrors.CodexAppServerSpawnError);
 const RATE_LIMITS_PROBE_TIMEOUT_MS = 3_000;
+const CODEX_PROVIDER_PROBE_TIMEOUT = "25 seconds" as const;
+const CODEX_SKILLS_PROBE_TIMEOUT = "3 seconds" as const;
 
 type CodexRateLimitsProbe =
   | {
@@ -163,8 +159,7 @@ export function mapCodexModelCapabilities(
   model: CodexSchema.V2ModelListResponse__Model,
 ): ModelCapabilities {
   const reasoningOptions = model.supportedReasoningEfforts.map(({ reasoningEffort }) =>
-    reasoningEffort ===
-    (codexModelFamily(model.model) === "gpt-6-astra" ? "medium" : model.defaultReasoningEffort)
+    reasoningEffort === model.defaultReasoningEffort
       ? {
           id: reasoningEffort,
           label: reasoningEffortLabel(reasoningEffort),
@@ -231,63 +226,18 @@ export function mapCodexModelCapabilities(
   });
 }
 
-function parseCodexModelListResponse(
+export function parseCodexModelListResponse(
   response: CodexSchema.V2ModelListResponse,
 ): ReadonlyArray<ServerProviderModel> {
-  return response.data.map((model) => ({
-    slug: model.model,
-    name: formatCodexModelName(model.displayName),
-    isCustom: false,
-    ...(model.isDefault ? { isDefault: true } : {}),
-    capabilities: mapCodexModelCapabilities(model),
-  }));
-}
-
-/**
- * Prefer our own default-model ranking when one of the preferred slugs is in
- * the live catalog; otherwise keep whatever Codex itself flagged as default.
- */
-export function applyPreferredCodexDefaultModel(
-  models: ReadonlyArray<ServerProviderModel>,
-): ReadonlyArray<ServerProviderModel> {
-  const preferredSlug = PREFERRED_DEFAULT_CODEX_MODELS.flatMap((slug) =>
-    models.filter((model) => !model.isCustom && codexModelFamily(model.slug) === slug),
-  )[0]?.slug;
-  if (!preferredSlug) {
-    return models;
-  }
-  return models.map((model) => {
-    if (model.slug === preferredSlug) {
-      return model.isDefault ? model : { ...model, isDefault: true };
-    }
-    if (!model.isDefault) {
-      return model;
-    }
-    const { isDefault: _isDefault, ...rest } = model;
-    return rest;
-  });
-}
-
-/**
- * Codex has no static default capability set, so a bare custom slug borrows
- * the first built-in's descriptors; an entry with its own capabilities keeps
- * them. The context-window ladder is dropped: it is Codex's own model sizes, and
- * a custom slug may route somewhere those do not apply.
- */
-function appendCustomCodexModels(
-  models: ReadonlyArray<ServerProviderModel>,
-  customModels: ReadonlyArray<CustomModelSetting>,
-): ReadonlyArray<ServerProviderModel> {
-  const inherited = models.find((model) => model.capabilities)?.capabilities ?? null;
-  const fallbackCapabilities =
-    inherited === null
-      ? null
-      : createModelCapabilities({
-          optionDescriptors: (inherited.optionDescriptors ?? []).filter(
-            (descriptor) => descriptor.id !== "contextWindow",
-          ),
-        });
-  return providerModelsFromSettings(models, customModels, fallbackCapabilities);
+  return response.data
+    .filter((model) => !model.hidden)
+    .map((model) => ({
+      slug: model.model,
+      name: formatCodexModelName(model.displayName),
+      isCustom: false,
+      ...(model.isDefault ? { isDefault: true } : {}),
+      capabilities: mapCodexModelCapabilities(model),
+    }));
 }
 
 function parseCodexSkillsListResponse(
@@ -394,7 +344,11 @@ const requestCodexChatGptModels = Effect.fn("requestCodexChatGptModels")(functio
     );
     return models;
   }
-  return yield* requestAllCodexModels(input.client);
+  return yield* requestAllCodexModels(input.client).pipe(
+    Effect.timeoutOption(CODEX_CATALOG_REFRESH_TIMEOUT),
+    Effect.map(Option.getOrElse(() => models)),
+    Effect.catch(() => Effect.succeed(models)),
+  );
 });
 
 /**
@@ -490,7 +444,6 @@ const probeCodexAppServerProvider = Effect.fn("probeCodexAppServerProvider")(fun
   readonly homePath?: string;
   readonly launchArgs?: string;
   readonly cwd: string;
-  readonly customModels?: ReadonlyArray<CustomModelSetting>;
   readonly environment?: NodeJS.ProcessEnv;
   readonly skipNativeUsage?: boolean;
 }) {
@@ -506,16 +459,21 @@ const probeCodexAppServerProvider = Effect.fn("probeCodexAppServerProvider")(fun
     return {
       account: accountResponse,
       version,
-      models: appendCustomCodexModels([], input.customModels ?? []),
+      models: [],
       skills: [],
     } satisfies CodexAppServerProviderSnapshot;
   }
 
-  const [skillsResponse, models, rateLimits] = yield* Effect.all(
+  const [skills, models, rateLimits] = yield* Effect.all(
     [
-      client.request("skills/list", {
-        cwds: [input.cwd],
-      }),
+      // Workspace skills are optional context. A slow or unsupported skills RPC
+      // must not discard a valid account and model catalog.
+      client.request("skills/list", { cwds: [input.cwd] }).pipe(
+        Effect.map((response) => parseCodexSkillsListResponse(response, input.cwd)),
+        Effect.timeoutOption(CODEX_SKILLS_PROBE_TIMEOUT),
+        Effect.map(Option.getOrElse(() => [])),
+        Effect.catch(() => Effect.succeed([])),
+      ),
       accountResponse.account?.type === "chatgpt"
         ? requestCodexChatGptModels({ client, codexHome: initialize.codexHome, spawnedAtMs })
         : requestAllCodexModels(client),
@@ -550,10 +508,8 @@ const probeCodexAppServerProvider = Effect.fn("probeCodexAppServerProvider")(fun
     account: accountResponse,
     ...(rateLimits ? { rateLimits } : {}),
     version,
-    models: applyPreferredCodexDefaultModel(
-      appendCustomCodexModels(models, input.customModels ?? []),
-    ),
-    skills: parseCodexSkillsListResponse(skillsResponse, input.cwd),
+    models,
+    skills,
   } satisfies CodexAppServerProviderSnapshot;
 });
 
@@ -569,22 +525,18 @@ export const probeCodexSkillsForCwd = Effect.fn("probeCodexSkillsForCwd")(functi
   return parseCodexSkillsListResponse(skillsResponse, input.cwd);
 });
 
-const emptyCodexModelsFromSettings = (codexSettings: CodexSettings): ServerProvider["models"] =>
-  appendCustomCodexModels([], codexSettings.customModels);
-
 const makePendingCodexProvider = (
   codexSettings: CodexSettings,
 ): Effect.Effect<ServerProviderDraft> =>
   Effect.gen(function* () {
     const checkedAt = yield* Effect.map(DateTime.now, DateTime.formatIso);
-    const models = emptyCodexModelsFromSettings(codexSettings);
 
     if (!codexSettings.enabled) {
       return buildServerProvider({
         presentation: CODEX_PRESENTATION,
         enabled: false,
         checkedAt,
-        models,
+        models: [],
         skills: [],
         probe: {
           installed: false,
@@ -600,7 +552,7 @@ const makePendingCodexProvider = (
       presentation: CODEX_PRESENTATION,
       enabled: true,
       checkedAt,
-      models,
+      models: [],
       skills: [],
       probe: {
         installed: false,
@@ -653,7 +605,6 @@ export const checkCodexProviderStatus = Effect.fn("checkCodexProviderStatus")(fu
     readonly homePath?: string;
     readonly launchArgs?: string;
     readonly cwd: string;
-    readonly customModels: ReadonlyArray<CustomModelSetting>;
     readonly environment?: NodeJS.ProcessEnv;
     readonly skipNativeUsage?: boolean;
   }) => Effect.Effect<
@@ -670,14 +621,13 @@ export const checkCodexProviderStatus = Effect.fn("checkCodexProviderStatus")(fu
 > {
   const resolvedEnvironment = environment ?? process.env;
   const checkedAt = DateTime.formatIso(yield* DateTime.now);
-  const emptyModels = emptyCodexModelsFromSettings(codexSettings);
 
   if (!codexSettings.enabled) {
     return buildServerProvider({
       presentation: CODEX_PRESENTATION,
       enabled: false,
       checkedAt,
-      models: emptyModels,
+      models: [],
       skills: [],
       probe: {
         installed: false,
@@ -694,12 +644,12 @@ export const checkCodexProviderStatus = Effect.fn("checkCodexProviderStatus")(fu
     homePath: codexSettings.homePath,
     launchArgs: resolveCodexLaunchArgs(codexSettings.launchArgs, resolvedEnvironment),
     cwd: process.cwd(),
-    customModels: codexSettings.customModels,
     environment: resolvedEnvironment,
     ...(managedAuth ? { skipNativeUsage: true } : {}),
   }).pipe(
+    // The provider response is ready before the scoped app-server subprocess exits.
+    Effect.timeoutOption(CODEX_PROVIDER_PROBE_TIMEOUT),
     Effect.scoped,
-    Effect.timeoutOption(Duration.millis(AUTH_PROBE_TIMEOUT_MS)),
     Effect.result,
   );
 
@@ -710,7 +660,7 @@ export const checkCodexProviderStatus = Effect.fn("checkCodexProviderStatus")(fu
       presentation: CODEX_PRESENTATION,
       enabled: codexSettings.enabled,
       checkedAt,
-      models: emptyModels,
+      models: [],
       skills: [],
       probe: {
         installed,
@@ -732,7 +682,7 @@ export const checkCodexProviderStatus = Effect.fn("checkCodexProviderStatus")(fu
       presentation: CODEX_PRESENTATION,
       enabled: codexSettings.enabled,
       checkedAt,
-      models: emptyModels,
+      models: [],
       skills: [],
       probe: {
         installed: true,
@@ -768,7 +718,7 @@ export const checkCodexProviderStatus = Effect.fn("checkCodexProviderStatus")(fu
     presentation: CODEX_PRESENTATION,
     enabled: codexSettings.enabled,
     checkedAt,
-    models: snapshot.models,
+    models: renameReportedProviderModels(snapshot.models, codexSettings.customModels),
     skills: snapshot.skills,
     slashCommands: [
       COMPACT_SLASH_COMMAND,

@@ -23,6 +23,11 @@ import {
 } from "./providerSetup.ts";
 import * as Schema from "effect/Schema";
 import * as Rpc from "effect/rpc/Rpc";
+import {
+  VoiceTranscriptionConfiguration,
+  VoiceTranscriptionCredential,
+  VoiceTranscriptionError,
+} from "./voiceTranscription.ts";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as RpcMiddleware from "effect/rpc/RpcMiddleware";
 import {
@@ -548,6 +553,8 @@ export const WS_METHODS = {
   serverGetResourceTelemetryHistory: "server.getResourceTelemetryHistory",
   serverRetryResourceTelemetry: "server.retryResourceTelemetry",
   serverCheckOtlpEndpoint: "server.checkOtlpEndpoint",
+  voiceTranscriptionConfigure: "voiceTranscription.configure",
+  voiceTranscriptionStart: "voiceTranscription.start",
   serverSignalProcess: "server.signalProcess",
   serverReportClientActivity: "server.reportClientActivity",
   serverReportHostPowerState: "server.reportHostPowerState",
@@ -1118,6 +1125,25 @@ const WsServerRetryResourceTelemetryRpc = Rpc.make(WS_METHODS.serverRetryResourc
   payload: Schema.Struct({}),
   success: ResourceTelemetryRetryResult,
   error: EnvironmentAuthorizationError,
+});
+
+const WsVoiceTranscriptionConfigureRpc = Rpc.make(WS_METHODS.voiceTranscriptionConfigure, {
+  payload: VoiceTranscriptionConfiguration,
+  success: Schema.Void,
+  error: Schema.Union([
+    VoiceTranscriptionError,
+    ServerSettingsError,
+    EnvironmentAuthorizationError,
+  ]),
+});
+const WsVoiceTranscriptionStartRpc = Rpc.make(WS_METHODS.voiceTranscriptionStart, {
+  payload: Schema.Struct({}),
+  success: Schema.NullOr(VoiceTranscriptionCredential),
+  error: Schema.Union([
+    VoiceTranscriptionError,
+    ServerSettingsError,
+    EnvironmentAuthorizationError,
+  ]),
 });
 
 const WsServerCheckOtlpEndpointRpc = Rpc.make(WS_METHODS.serverCheckOtlpEndpoint, {
@@ -2173,6 +2199,8 @@ export const WsRpcGroupCore = RpcGroup.make(
   WsServerGetResourceTelemetryHistoryRpc,
   WsServerRetryResourceTelemetryRpc,
   WsServerCheckOtlpEndpointRpc,
+  WsVoiceTranscriptionConfigureRpc,
+  WsVoiceTranscriptionStartRpc,
   WsServerGetUsageSummaryRpc,
   WsServerRefreshUsageRatesRpc,
   WsServerSignalProcessRpc,

@@ -4,15 +4,13 @@ import { ProviderDriverKind, ProviderInstanceId } from "@upcode/contracts";
 import { hasValidClaudeManifestAdapters } from "./ClaudeModelManifest.ts";
 import { resolveProviderCatalog, type ModelManifestData } from "./ModelManifest.ts";
 import {
-  formatClaudeVersionUpgradeMessage,
   normalizeClaudeCatalogEffort,
   resolveClaudeCatalogApiModelId,
   resolveClaudeCatalogContextWindowTokens,
   resolveClaudeCatalogEffort,
   resolveClaudeModelCatalog,
-  resolveClaudeModelsForVersion,
+  resolveReportedClaudeModels,
   resolveClaudeModelSlug,
-  resolveClaudeUpdateRequiredModels,
   scopeClaudeModelCatalog,
 } from "./ClaudeModelCatalog.ts";
 
@@ -78,6 +76,29 @@ const catalogFromManifest = (data: ModelManifestData) =>
   resolveClaudeModelCatalog(resolveProviderCatalog(data, CLAUDE) ?? undefined);
 
 describe("Claude model catalog", () => {
+  it("only lists rows reported by Claude Code and keeps their default and route", () => {
+    const catalog = catalogFromManifest(manifest());
+    assert.deepStrictEqual(resolveReportedClaudeModels(catalog), []);
+    const models = resolveReportedClaudeModels(catalog, [
+      { value: "default", displayName: "Workspace default" },
+      { value: "opus", resolvedModel: "claude-opus-99-9", displayName: "Opus 99.9" },
+      { value: "claude-opus-99-9", displayName: "Duplicate" },
+      { value: "gateway/private-model", displayName: "Workspace model" },
+      { value: "sonnet[1m]", resolvedModel: "claude-sonnet-99", displayName: "Sonnet 1M" },
+    ]);
+    assert.deepStrictEqual(
+      models.map(({ slug, name }) => ({ slug, name })),
+      [
+        { slug: "default", name: "Workspace default" },
+        { slug: "claude-opus-99-9", name: "Opus 99.9" },
+        { slug: "gateway/private-model", name: "Workspace model" },
+        { slug: "sonnet[1m]", name: "Sonnet 1M" },
+      ],
+    );
+    assert.isTrue(models[0]?.isDefault);
+    assert.deepStrictEqual(models[1]?.aliases, ["opus"]);
+  });
+
   it("resolves capacity from selected options and fixed catalog windows without guessing custom models", () => {
     const source = manifest();
     const profile = source.providers!.claudeAgent!.profiles.synthetic!;
@@ -126,20 +147,14 @@ describe("Claude model catalog", () => {
     );
   });
 
-  it("filters models at runtime-version boundaries and derives the upgrade message", () => {
+  it("uses manifest metadata only for an ID announced by the CLI", () => {
     const catalog = catalogFromManifest(manifest());
-    assert.deepStrictEqual(resolveClaudeModelsForVersion(catalog, "3.1.9"), []);
-    assert.deepStrictEqual(
-      resolveClaudeModelsForVersion(catalog, "3.2.0").map((model) => model.slug),
-      ["claude-synthetic-next"],
-    );
-    assert.deepStrictEqual(resolveClaudeUpdateRequiredModels(catalog, "3.1.9"), [
-      { slug: "claude-synthetic-next", name: "Claude Synthetic Next", minVersion: "3.2.0" },
+    const models = resolveReportedClaudeModels(catalog, [
+      { value: "claude-synthetic-next", displayName: "Provider label", supportsEffort: false },
     ]);
-    assert.deepStrictEqual(resolveClaudeUpdateRequiredModels(catalog, "3.2.0"), []);
-    assert.strictEqual(
-      formatClaudeVersionUpgradeMessage(catalog, "3.1.9"),
-      "Claude Code v3.1.9 is too old for Claude Synthetic Next. Upgrade to v3.2.0 or newer to access it.",
+    assert.strictEqual(models[0]?.name, "Claude Synthetic Next");
+    assert.isFalse(
+      models[0]?.capabilities?.optionDescriptors?.some((option) => option.id === "effort"),
     );
   });
 
@@ -248,9 +263,6 @@ describe("Claude model catalog", () => {
       }),
       "claude-custom-tuned",
     );
-    assert.deepStrictEqual(
-      resolveClaudeModelsForVersion(catalog, "3.2.0").map((model) => model.slug),
-      ["claude-synthetic-next", "claude-custom-tuned"],
-    );
+    assert.deepStrictEqual(resolveReportedClaudeModels(catalog), []);
   });
 });

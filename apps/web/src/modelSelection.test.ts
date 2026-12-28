@@ -86,7 +86,7 @@ describe("instance-scoped model selection", () => {
     );
   });
 
-  it("keeps custom models on the provider instance that declared them", () => {
+  it("excludes locally configured models from each Claude catalog", () => {
     const providers = [
       provider({
         instanceId: "claudeAgent",
@@ -110,10 +110,10 @@ describe("instance-scoped model selection", () => {
       getAppModelOptionsForInstance(settingsWithProviderInstances(), openrouter).map(
         (option) => option.slug,
       ),
-    ).toContain("openai/gpt-5.5");
+    ).not.toContain("openai/gpt-5.5");
   });
 
-  it("resolves a custom slug against the selected custom instance", () => {
+  it("does not resolve a model configured locally while Claude reports no models", () => {
     const providers = [
       provider({ provider: ProviderDriverKind.make("claudeAgent"), instanceId: "claudeAgent" }),
       provider({
@@ -129,10 +129,10 @@ describe("instance-scoped model selection", () => {
         providers,
         "openai/gpt-5.5",
       ),
-    ).toBe("openai/gpt-5.5");
+    ).toBeNull();
   });
 
-  it("preserves a custom slug that collides with a provider alias", () => {
+  it("excludes a locally configured slug that collides with a provider alias", () => {
     const providers = [
       provider({
         provider: ProviderDriverKind.make("claudeAgent"),
@@ -154,7 +154,7 @@ describe("instance-scoped model selection", () => {
 
     expect(
       getAppModelOptionsForInstance(settings, openrouter).map((option) => option.slug),
-    ).toEqual(["claude-opus-4-8", "opus"]);
+    ).toEqual(["claude-opus-4-8"]);
     expect(
       resolveAppModelSelectionForInstance(
         ProviderInstanceId.make("claude_openrouter"),
@@ -162,7 +162,29 @@ describe("instance-scoped model selection", () => {
         providers,
         "opus",
       ),
-    ).toBe("opus");
+    ).toBe("claude-opus-4-8");
+  });
+
+  it("excludes configured and stale custom rows from the Codex picker", () => {
+    const driver = ProviderDriverKind.make("codex");
+    const instanceId = ProviderInstanceId.make("codex");
+    const settings: UnifiedSettings = {
+      ...DEFAULT_UNIFIED_SETTINGS,
+      providerInstances: { [instanceId]: { driver, config: { customModels: ["local-model"] } } },
+    };
+    const reported = provider({ provider: driver, instanceId, models: ["live-model"] });
+    const entry = deriveProviderInstanceEntries([
+      {
+        ...reported,
+        models: [
+          ...reported.models,
+          { slug: "old-custom", name: "Old", isCustom: true, capabilities: null },
+        ],
+      },
+    ])[0]!;
+    expect(getAppModelOptionsForInstance(settings, entry).map(({ slug }) => slug)).toEqual([
+      "live-model",
+    ]);
   });
 
   it("includes Grok custom models from the selected provider instance", () => {
@@ -253,7 +275,7 @@ describe("instance-scoped model selection", () => {
       getAppModelOptionsForInstance(settingsWithProviderInstances(), openrouter).map(
         (option) => option.slug,
       ),
-    ).toEqual(["claude-sonnet-4-6", "openai/gpt-5.5"]);
+    ).toEqual(["claude-sonnet-4-6"]);
   });
 
   it("applies persisted per-instance model ordering", () => {
@@ -747,12 +769,12 @@ describe("instance-scoped model selection", () => {
     ).toEqual(saved);
   });
 
-  it("keeps a custom-instance draft model while dropping unsupported options", () => {
+  it("keeps a provider-reported custom-instance draft model while dropping unsupported options", () => {
     const instanceId = ProviderInstanceId.make("claude_openrouter");
     const driver = ProviderDriverKind.make("claudeAgent");
     const providers = [
       provider({ provider: driver, instanceId: "claudeAgent", models: ["claude-opus-5"] }),
-      provider({ provider: driver, instanceId, models: ["claude-opus-5"] }),
+      provider({ provider: driver, instanceId, models: ["claude-opus-5", "openai/gpt-5.5"] }),
     ];
     const threadSelection = createModelSelection(instanceId, "claude-opus-5", [
       { id: "effort", value: "high" },
@@ -785,7 +807,7 @@ describe("instance-scoped model selection", () => {
     ).toEqual(createModelSelection(instanceId, "openai/gpt-5.5"));
   });
 
-  it("preserves custom provider instances in settings model selection", () => {
+  it("preserves a reported model from a custom provider instance in settings selection", () => {
     const providers = [
       provider({
         instanceId: "claudeAgent",
@@ -793,7 +815,7 @@ describe("instance-scoped model selection", () => {
       }),
       provider({
         instanceId: "claude_openrouter",
-        models: ["claude-sonnet-4-6"],
+        models: ["openai/gpt-5.5"],
       }),
     ];
     const settings: UnifiedSettings = {

@@ -7,6 +7,7 @@ import {
   SETTINGS_SECRET_REDACTED,
   SSH_SERVER_SECRET_FIELDS,
   UsageLimitSourceConfig,
+  VoiceTranscriptionSettings,
   secretSettingsFields,
 } from "@upcode/contracts";
 import { acpRegistryClient } from "@upcode/provider-acp-registry/client";
@@ -36,6 +37,7 @@ const providerSecretFields = new Map([
 ]);
 const usageLimitSecretFields = secretSettingsFields(UsageLimitSourceConfig);
 const JIRA_SECRET_FIELDS = secretSettingsFields(JiraSettings);
+const VOICE_SECRET_FIELDS = secretSettingsFields(VoiceTranscriptionSettings);
 const encode = (value: string) => Buffer.from(value, "utf8").toString("base64url");
 
 export interface SettingsSecret {
@@ -166,5 +168,10 @@ export function mapSettingsSecrets(
     usageLimitSources,
     sshServers,
     jira,
+    voiceTranscription: mapFields(
+      settings.voiceTranscription,
+      VOICE_SECRET_FIELDS,
+      () => "openai-voice-transcription-api-key",
+    ),
   } as unknown as ServerSettings;
 }

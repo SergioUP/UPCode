@@ -80,6 +80,7 @@ import {
   useRelativeTimeTick,
 } from "./settingsLayout";
 import { SyncSettings } from "./SyncSettings";
+import { VoiceTranscriptionSettings } from "./VoiceTranscriptionSettings";
 import { LocalEnvironmentSetting } from "./LocalEnvironmentSetting";
 import { searchableSetting } from "./settingsSearch";
 import { EnvironmentIconMenu } from "./EnvironmentIconPicker";
@@ -4172,6 +4173,7 @@ export function ConnectionsSettings() {
       ) : null}
       <LoadBalancingSettings environments={loadBalancingEnvironments} />
       <GitHubRoutingSettings environments={loadBalancingEnvironments} />
+      <VoiceTranscriptionSettings environments={loadBalancingEnvironments} />
     </SettingsPageContainer>
   );
 }

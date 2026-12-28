@@ -1350,6 +1350,14 @@ export function createServerEnvironmentAtoms<R, E>(
         key: ({ environmentId }) => environmentId,
       },
     }),
+    configureVoiceTranscription: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:voice-transcription:configure",
+      tag: WS_METHODS.voiceTranscriptionConfigure,
+    }),
+    startVoiceTranscription: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:voice-transcription:start",
+      tag: WS_METHODS.voiceTranscriptionStart,
+    }),
     checkOtlpEndpoint: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:check-otlp-endpoint",
       tag: WS_METHODS.serverCheckOtlpEndpoint,
